@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="ko" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>한유넥스텔 | 실시간 재고 · 거래처 관리</title>
+  <!-- PWA 홈 화면 설치 설정 -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#1D63ED" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="한유재고" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Pretendard Font -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  <!-- SheetJS (xlsx 파싱/내보내기) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+  <!-- Chart.js (대시보드 시각화) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              navy: '#0F294A',
+              blue: '#1D63ED',
+              sky: '#0EA5E9',
+              amber: '#F59E0B',
+              emerald: '#10B981',
+            }
+          },
+          boxShadow: {
+            'soft': '0 4px 20px -2px rgba(15, 41, 74, 0.06), 0 2px 6px -1px rgba(15, 41, 74, 0.04)',
+            'float': '0 12px 32px -4px rgba(15, 41, 74, 0.16), 0 4px 12px -2px rgba(15, 41, 74, 0.08)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 커스텀 스크롤바 */
+    .scrollbar-none::-webkit-scrollbar { display: none; }
+    .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
+    .scrollbar-thin::-webkit-scrollbar { width: 5px; height: 5px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 9999px; }
+
+    /* 유리 질감(Glassmorphism) */
+    .glass-panel {
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    /* 탭 전환 마이크로 인터랙션 */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .tab-enter { animation: fadeSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+    /* 마이크 파형 애니메이션 */
+    @keyframes micPulse {
+      0% { transform: scale(1); opacity: 0.75; }
+      70% { transform: scale(1.42); opacity: 0; }
+      100% { transform: scale(1.42); opacity: 0; }
+    }
+    .mic-active-ring::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      border: 3px solid #ef4444;
+      animation: micPulse 1.2s infinite;
+    }
+    @keyframes barBounce {
+      0%, 100% { height: 6px; }
+      50% { height: 20px; }
+    }
+    .eq-bar {
+      width: 3px;
+      height: 6px;
+      border-radius: 9999px;
+      background: #ef4444;
+      animation: barBounce 0.75s ease-in-out infinite;
+    }
+    .eq-bar:nth-child(2) { animation-delay: 0.12s; }
+    .eq-bar:nth-child(3) { animation-delay: 0.24s; }
+    .eq-bar:nth-child(4) { animation-delay: 0.36s; }
+    .eq-bar:nth-child(5) { animation-delay: 0.48s; }
+
+    /* 드래그 앤 드롭 활성화 */
+    .drop-active {
+      border-color: #1D63ED !important;
+      background-color: rgba(29, 99, 237, 0.08) !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 flex flex-col">
+
+  <!-- =========================================================
+       상단 헤더 (Glassmorphism + CI 로고 배지 + 다크모드/TTS 토글)
+       ========================================================= -->
+  <header class="sticky top-0 z-40 glass-panel bg-white/85 dark:bg-slate-900/85 border-b border-slate-200/80 dark:border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+      <div class="h-16 flex items-center justify-between gap-2">
+        <!-- 좌측: 한유넥스텔 CI 배지 -->
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="inline-flex items-center gap-2 bg-white dark:bg-slate-800 px-3 py-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-sm shrink-0">
+            <!-- 파랑·노랑·초록 기하학적 SVG 심볼 -->
+            <svg width="24" height="24" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="한유넥스텔 심볼">
+              <path d="M4 11L15 6V18L4 23V11Z" fill="#1D63ED"/>
+              <path d="M4 25L15 20V31L4 36V25Z" fill="#0EA5E9"/>
+              <path d="M16 5L24 9V25L16 21V5Z" fill="#F59E0B"/>
+              <path d="M26 11L36 6V29L26 34V11Z" fill="#10B981"/>
+            </svg>
+            <span class="text-[15px] sm:text-[16px] font-extrabold tracking-tight text-brand-navy dark:text-white">한유넥스텔</span>
+          </div>
+          <div class="hidden sm:flex flex-col leading-tight min-w-0">
+            <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">실시간 재고 · 거래처 관리</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">HANYU NEXTEL · 2026 Smart Console</span>
+          </div>
+        </div>
+
+        <!-- 우측: 기준일 배지, TTS 토글, 다크/라이트 모드 -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div class="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="refDateBadge">2026-12-22 01:01:37 기준</span>
+          </div>
+
+          <!-- PWA 홈 화면 설치 버튼 (지원 시 자동 노출) -->
+          <button id="pwaInstallBtn" onclick="promptPwaInstall()" class="hidden inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold bg-brand-blue text-white shadow-sm hover:bg-blue-700 transition active:scale-95">
+            <span>📲</span>
+            <span>앱 설치</span>
+          </button>
+
+          <!-- TTS 토글 -->
+          <button id="ttsToggleBtn" onclick="toggleTTS()" class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition active:scale-95">
+            <span id="ttsIcon">🔊</span>
+            <span id="ttsLabel" class="hidden sm:inline">음성 ON</span>
+          </button>
+
+          <!-- 음성 읽기 중지 -->
+          <button id="ttsStopBtn" onclick="stopSpeaking()" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-rose-500 text-white hover:bg-rose-600 transition active:scale-95">
+            ⏹ 중지
+          </button>
+
+          <!-- 다크/라이트 모드 전환 -->
+          <button onclick="toggleTheme()" title="다크/라이트 모드 전환" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-amber-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition active:scale-95">
+            <span id="themeIcon" class="text-sm">🌙</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- PC / 폴드7 펼친 화면 상단 슬림 탭바 -->
+      <nav class="hidden md:flex items-center gap-1 pb-2" aria-label="메인 네비게이션">
+        <button data-tab="chat" onclick="switchTab('chat')" class="nav-pc-btn px-4 py-1.5 rounded-xl text-sm font-semibold transition">💬 AI 대화 검색</button>
+        <button data-tab="inventory" onclick="switchTab('inventory')" class="nav-pc-btn px-4 py-1.5 rounded-xl text-sm font-medium transition">📊 재고 대시보드/조회</button>
+        <button data-tab="partners" onclick="switchTab('partners')" class="nav-pc-btn px-4 py-1.5 rounded-xl text-sm font-medium transition">🏢 거래처 관리</button>
+        <button data-tab="settings" onclick="switchTab('settings')" class="nav-pc-btn px-4 py-1.5 rounded-xl text-sm font-medium transition">⚙️ 엑셀/설정</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       메인 콘텐츠 영역
+       ========================================================= -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-5 pb-28 md:pb-8">
+
+    <!-- ① [AI 대화 검색] 탭 (기본 탭) -->
+    <section id="tab-chat" class="tab-enter space-y-3">
+      <!-- file:// 보안 제한 감지 배너 -->
+      <div id="fileProtoBanner" class="hidden rounded-2xl p-3 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 flex items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200 shadow-sm">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-base shrink-0">⚠️</span>
+          <span class="truncate sm:whitespace-normal">현재 <strong>file://</strong> 로컬 파일입니다. 폴드7 마이크를 쓰려면 <strong>HTTPS(GitHub Pages)</strong> 주소로 열어주세요.</span>
+        </div>
+        <button onclick="openMicModal('로컬 파일(file://) 환경에서는 브라우저 보안 정책상 마이크 접근이 차단됩니다.')" class="px-2.5 py-1 rounded-lg bg-amber-200/80 dark:bg-amber-800/80 font-bold shrink-0 hover:opacity-90">안내</button>
+      </div>
+
+      <!-- 상단 요약 KPI 미니 카드 (Bento Grid 3열) -->
+      <div class="grid grid-cols-3 gap-2 sm:gap-3">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-soft">
+          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">전체 재고</div>
+          <div class="mt-0.5 flex items-baseline gap-1">
+            <span id="miniTotalCount" class="text-lg sm:text-2xl font-extrabold text-brand-navy dark:text-white">33</span>
+            <span class="text-[11px] text-slate-400">대</span>
+          </div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-soft">
+          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">소매 우선</div>
+          <div class="mt-0.5 flex items-baseline gap-1">
+            <span id="miniRetailCount" class="text-lg sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">11</span>
+            <span class="text-[11px] text-slate-400">대</span>
+          </div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-soft">
+          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">시연용</div>
+          <div class="mt-0.5 flex items-baseline gap-1">
+            <span id="miniDemoCount" class="text-lg sm:text-2xl font-extrabold text-brand-blue dark:text-sky-400">2</span>
+            <span class="text-[11px] text-slate-400">대</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 모던 채팅 컨테이너 (카카오톡 / ChatGPT 하이브리드) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-soft overflow-hidden flex flex-col h-[calc(100vh-19rem)] md:h-[calc(100vh-17.5rem)] min-h-[430px]">
+        <!-- 채팅 상단 바 -->
+        <div class="px-4 py-2.5 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-brand-navy to-brand-blue text-white flex items-center justify-center text-xs font-extrabold shadow-sm">AI</div>
+            <div>
+              <div class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-tight">한유 재고 비서</div>
+              <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400">오프라인 자연어 파서 · 실시간 음성 대화</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
+              <span class="text-[11px] font-bold text-brand-navy dark:text-sky-300">소매 우선</span>
+              <input id="chatRetailFirst" type="checkbox" checked class="w-3.5 h-3.5 accent-brand-blue rounded" />
+            </label>
+            <button onclick="clearChat()" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">비우기</button>
+          </div>
+        </div>
+
+        <!-- 말풍선 리스트 -->
+        <div id="chatMessages" class="flex-1 overflow-y-auto scrollbar-thin p-3 sm:p-4 space-y-3 bg-slate-100/60 dark:bg-slate-950/60">
+          <!-- JS로 렌더링 -->
+        </div>
+
+        <!-- 음성 인식 중 파형 배너 -->
+        <div id="listeningBanner" class="hidden px-4 py-2.5 bg-rose-50 dark:bg-rose-950/60 border-t border-rose-200 dark:border-rose-800/80 flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="flex items-center gap-1 h-5 shrink-0">
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-rose-600 dark:text-rose-300">듣고 있습니다...</div>
+              <div id="interimTranscript" class="text-[11px] text-slate-600 dark:text-slate-300 truncate">말씀이 끝나면 자동으로 검색됩니다.</div>
+            </div>
+          </div>
+          <button onclick="stopVoiceRecognition()" class="px-3 py-1 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition shrink-0">완료</button>
+        </div>
+
+        <!-- 빠른 질문 추천 칩 -->
+        <div class="px-3 py-2 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0">
+          <button onclick="askQuick('942 검정 관악구 소매')" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-blue hover:text-white transition">942 검정 관악구 소매</button>
+          <button onclick="askQuick('아이폰 에어 강남 근처')" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-blue hover:text-white transition">아이폰 에어 강남 근처</button>
+          <button onclick="askQuick('신반포 일련번호')" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-blue hover:text-white transition">신반포 일련번호</button>
+          <button onclick="askQuick('948 일반 모델')" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-blue hover:text-white transition">948 일반 모델</button>
+        </div>
+
+        <!-- 하단 입력 바 (중앙 강조 마이크 버튼) -->
+        <form onsubmit="handleChatSubmit(event)" class="p-2.5 sm:p-3 bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-2 shrink-0">
+          <input id="chatInput" type="text" autocomplete="off"
+            placeholder="예) 942 검정 관악구, 아이폰 에어 몇 대?"
+            class="flex-1 px-4 py-2.5 text-sm rounded-2xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-blue focus:bg-white dark:focus:bg-slate-900 focus:outline-none transition" />
+
+          <!-- 강조된 마이크 버튼 -->
+          <button type="button" id="micBtn" onclick="toggleVoiceInput()" title="음성으로 검색하기"
+            class="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-blue to-brand-navy text-white flex items-center justify-center shadow-float hover:opacity-95 active:scale-95 transition shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+            </svg>
+          </button>
+
+          <button type="submit" class="px-4 py-2.5 h-12 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-bold hover:opacity-90 active:scale-95 transition shrink-0">
+            전송
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ② [재고 대시보드/조회] 탭 -->
+    <section id="tab-inventory" class="hidden tab-enter space-y-4">
+      <!-- Bento Grid 요약 카드 -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-soft">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">총 재고</div>
+          <div class="mt-1 flex items-baseline gap-1">
+            <span id="kpiTotal" class="text-2xl sm:text-3xl font-extrabold text-brand-navy dark:text-white">0</span>
+            <span class="text-xs text-slate-400">대</span>
+          </div>
+          <div id="kpiStores" class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">보유처 0곳</div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-soft">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">소매 비율</div>
+          <div class="mt-1 flex items-baseline gap-1">
+            <span id="kpiRetailPct" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">0</span>
+            <span class="text-xs text-slate-400">%</span>
+          </div>
+          <div id="kpiRetailCount" class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">소매 0대</div>
+        </div>
+
+        <div class="col-span-2 bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-soft flex items-center justify-between gap-4">
+          <div class="min-w-0">
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">모델별 분포</div>
+            <div id="modelMiniLegend" class="mt-2 flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="w-24 h-24 shrink-0">
+            <canvas id="modelDonutChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- 스마트 별칭 검색 및 컨트롤 바 -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-soft space-y-3">
+        <div class="flex flex-col sm:flex-row gap-2">
+          <div class="relative flex-1">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="invSearchInput" type="text" oninput="applyInventoryFilters()"
+              placeholder="스마트 검색: 942 검정 관악, 아이폰 에어, S/N, 담당자..."
+              class="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-blue focus:bg-white dark:focus:bg-slate-900 focus:outline-none transition" />
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <!-- 소매 우선 정렬 토글 -->
+            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 cursor-pointer select-none">
+              <span class="text-xs font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">소매 우선 정렬</span>
+              <input id="invRetailFirst" type="checkbox" checked onchange="applyInventoryFilters()" class="w-4 h-4 accent-emerald-600 rounded" />
+            </label>
+            <button onclick="exportInventory('xlsx')" class="px-3 py-2 rounded-xl text-xs font-bold bg-brand-navy dark:bg-brand-blue text-white hover:opacity-90 transition whitespace-nowrap">엑셀 저장</button>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+          <div class="text-xs text-slate-500 dark:text-slate-400">
+            조회 결과: <strong id="invResultCount" class="text-slate-900 dark:text-white">0</strong>대 ·
+            <strong id="invStoreCount" class="text-slate-900 dark:text-white">0</strong>개 보유처
+          </div>
+
+          <!-- 세그먼트 컨트롤 (보유처별 / 일련번호별) -->
+          <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start sm:self-auto">
+            <button id="segStore" onclick="setInventoryView('store')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 text-brand-navy dark:text-white shadow-sm transition">보유처별 보기</button>
+            <button id="segSerial" onclick="setInventoryView('serial')" class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 transition">일련번호별 보기</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 카드 / 테이블 하이브리드 결과 -->
+      <div id="invResultsContainer" class="space-y-3"></div>
+    </section>
+
+    <!-- ③ [거래처 관리] 탭 -->
+    <section id="tab-partners" class="hidden tab-enter space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-soft space-y-3">
+        <!-- 구분 필터 칩 -->
+        <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+          <button data-biz="전체" onclick="setPartnerBiz('전체')" class="partner-biz-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold bg-brand-navy dark:bg-brand-blue text-white transition">전체</button>
+          <button data-biz="소매" onclick="setPartnerBiz('소매')" class="partner-biz-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition">소매</button>
+          <button data-biz="도매" onclick="setPartnerBiz('도매')" class="partner-biz-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition">도매</button>
+          <button data-biz="딜러" onclick="setPartnerBiz('딜러')" class="partner-biz-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition">딜러</button>
+          <button data-biz="본점" onclick="setPartnerBiz('본점')" class="partner-biz-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition">본점</button>
+        </div>
+
+        <!-- 담당자 드롭다운 & 검색 -->
+        <div class="flex flex-col sm:flex-row gap-2">
+          <select id="partnerManagerSelect" onchange="renderPartners()" class="px-3 py-2 text-xs sm:text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-blue focus:outline-none">
+            <option value="">영업담당 전체</option>
+          </select>
+          <input id="partnerSearchInput" type="text" oninput="renderPartners()" placeholder="거래처명, 지역, 담당자 검색..."
+            class="flex-1 px-3.5 py-2 text-xs sm:text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-blue focus:outline-none" />
+        </div>
+      </div>
+
+      <div id="partnersGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </section>
+
+    <!-- ④ [엑셀/설정] 탭 -->
+    <section id="tab-settings" class="hidden tab-enter space-y-4">
+      <!-- 업로드 모드 선택 -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-soft space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">엑셀 / CSV 데이터 업로드</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">실시간재고현황.xlsx 업로드 시 브라우저에 즉시 반영됩니다.</p>
+          </div>
+          <!-- 덮어쓰기 / 병합 선택 -->
+          <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start">
+            <label class="cursor-pointer">
+              <input type="radio" name="uploadMode" value="overwrite" checked class="sr-only peer" />
+              <span class="block px-3 py-1.5 rounded-lg text-xs font-bold text-slate-500 peer-checked:bg-white dark:peer-checked:bg-slate-900 peer-checked:text-brand-navy dark:peer-checked:text-white peer-checked:shadow-sm transition">덮어쓰기</span>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="uploadMode" value="merge" class="sr-only peer" />
+              <span class="block px-3 py-1.5 rounded-lg text-xs font-bold text-slate-500 peer-checked:bg-white dark:peer-checked:bg-slate-900 peer-checked:text-brand-navy dark:peer-checked:text-white peer-checked:shadow-sm transition">병합 추가</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 드래그 앤 드롭 존 -->
+        <label id="dropZone" class="mt-2 flex flex-col items-center justify-center border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-8 sm:p-10 text-center cursor-pointer hover:border-brand-blue hover:bg-brand-blue/5 transition">
+          <div class="w-12 h-12 rounded-2xl bg-brand-blue/10 text-brand-blue flex items-center justify-center mb-3">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
+          </div>
+          <span class="text-sm font-bold text-slate-800 dark:text-slate-100">실시간재고현황.xlsx 또는 CSV 끌어다 놓기</span>
+          <span class="text-xs text-slate-400 mt-1">또는 터치하여 파일 선택</span>
+          <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelSelect(event)" />
+        </label>
+        <div id="uploadStatusText" class="text-xs text-slate-500 dark:text-slate-400"></div>
+        <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">🔒 공개 페이지 보안을 위해 샘플 데이터의 연락처·상세 주소는 비워 두었습니다(지역명만 표시). 엑셀/CSV 업로드 시 입력한 연락처·주소는 이 기기 브라우저(localStorage)에만 저장되며 서버로 전송되지 않습니다.</p>
+      </div>
+
+      <!-- 유틸리티 Bento 카드 -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-soft flex flex-col justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">🎤 마이크 권한 점검</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">갤럭시 Z 폴드7 및 모바일 브라우저에서 음성 인식이 가능한지 즉시 확인합니다.</p>
+          </div>
+          <button onclick="checkMicPermission()" class="w-full py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-blue text-white hover:bg-blue-700 transition">마이크 권한 테스트</button>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-soft flex flex-col justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">🔄 샘플 데이터 초기화</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">내장된 33건(SM-S942N, 아이폰 에어, 시연용, SM-S948N) 기준 데이터로 복원합니다.</p>
+          </div>
+          <button onclick="resetToSample()" class="w-full py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition">샘플 33건으로 초기화</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================
+       모바일 하단 플로팅 글래스모피즘 네비게이션 바
+       ========================================================= -->
+  <nav class="md:hidden fixed bottom-3 inset-x-3 z-40 glass-panel bg-white/85 dark:bg-slate-900/85 border border-slate-200/90 dark:border-slate-700/80 rounded-2xl shadow-float px-2 py-1.5 flex items-center justify-around">
+    <button data-tab="chat" onclick="switchTab('chat')" class="nav-mob-btn flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl transition">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+      </svg>
+      <span class="text-[10px] mt-0.5 font-semibold">AI 검색</span>
+    </button>
+    <button data-tab="inventory" onclick="switchTab('inventory')" class="nav-mob-btn flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl transition">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+      </svg>
+      <span class="text-[10px] mt-0.5 font-semibold">재고/통계</span>
+    </button>
+    <button data-tab="partners" onclick="switchTab('partners')" class="nav-mob-btn flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl transition">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+      </svg>
+      <span class="text-[10px] mt-0.5 font-semibold">거래처</span>
+    </button>
+    <button data-tab="settings" onclick="switchTab('settings')" class="nav-mob-btn flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl transition">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+      </svg>
+      <span class="text-[10px] mt-0.5 font-semibold">엑셀/설정</span>
+    </button>
+  </nav>
+
+  <!-- 마이크 권한 / HTTPS 안내 모달 -->
+  <div id="micModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-brand-navy dark:text-white">🎤 마이크 권한 안내</h3>
+        <button onclick="closeMicModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+      </div>
+      <div id="micModalReason" class="hidden p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200"></div>
+      <ul class="text-xs text-slate-600 dark:text-slate-300 space-y-2 list-disc pl-4 leading-relaxed">
+        <li><strong>HTTPS 필수:</strong> 폴드7 등 모바일에서 <code class="px-1 rounded bg-slate-100 dark:bg-slate-800">file://</code>로 열면 마이크가 차단됩니다.</li>
+        <li><strong>HTTPS 주소:</strong> <code class="px-1 rounded bg-slate-100 dark:bg-slate-800">https://jinyongchang77-crypto.github.io/hanyu-nextel-pwa/</code> 로 바로 여시면 마이크가 동작합니다. Chrome 메뉴 → <strong>홈 화면에 추가</strong>로 앱처럼 설치하세요.</li>
+        <li><strong>브라우저 권한:</strong> 주소창 왼쪽 아이콘 → 권한 → 마이크 → <strong>허용</strong>을 확인하세요.</li>
+      </ul>
+      <button onclick="closeMicModal()" class="w-full py-2.5 rounded-xl text-sm font-bold bg-brand-navy dark:bg-brand-blue text-white hover:opacity-90 transition">확인</button>
+    </div>
+  </div>
+
+  <!-- 토스트 메시지 -->
+  <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900/95 dark:bg-white/95 text-white dark:text-slate-900 text-xs font-bold shadow-xl whitespace-nowrap"></div>
+
+  <script>
+    // =========================================================
+    // 1. 내장 샘플 데이터 (총 33건) & 상태 관리
+    // =========================================================
+    const BIZ_PRIORITY = { '소매': 1, '본점': 2, '도매': 3, '딜러': 4 };
+    const STORAGE_KEY = 'hanyu_nextel_2026_data';
+
+    const SAMPLE_PARTNERS = [
+      { 구분: '소매', 거래처명: '보라매점((주)한유리테일)', 담당: '윤전환', 연락처: '', 주소: '서울 관악구' },
+      { 구분: '소매', 거래처명: '서울대입구역점((주)한유리테일)', 담당: '윤전환', 연락처: '', 주소: '서울 관악구' },
+      { 구분: '소매', 거래처명: '신반포직영(차차)', 담당: '윤전환', 연락처: '', 주소: '서울 서초구' },
+      { 구분: '소매', 거래처명: '교대역점(라임텔레콤)', 담당: '윤전환', 연락처: '', 주소: '서울 서초구' },
+      { 구분: '소매', 거래처명: '남성역점(현텔레콤)', 담당: '안기혁', 연락처: '', 주소: '서울 동작구' },
+      { 구분: '소매', 거래처명: '양재본점(현텔레콤)', 담당: '윤전환', 연락처: '', 주소: '서울 서초구' },
+      { 구분: '소매', 거래처명: '한유대리점 양재뱅뱅사거리점', 담당: '윤전환', 연락처: '', 주소: '서울 서초구' },
+      { 구분: '도매', 거래처명: '19번통신(신도림)', 담당: '김성은', 연락처: '', 주소: '서울 구로구' },
+      { 구분: '도매', 거래처명: '위더스', 담당: '김성은', 연락처: '', 주소: '서울 관악구' },
+      { 구분: '도매', 거래처명: '신세계(잠원)', 담당: '이수곤', 연락처: '', 주소: '서울 서초구' },
+      { 구분: '도매', 거래처명: '휴대폰성지(동작점)', 담당: '김성은', 연락처: '', 주소: '서울 동작구' },
+      { 구분: '도매', 거래처명: '랜퉁텔레콤(구로)', 담당: '김성은', 연락처: '', 주소: '서울 구로구' },
+      { 구분: '도매', 거래처명: '형_오케이모바일(성남)', 담당: '정주석', 연락처: '', 주소: '경기 성남시' },
+      { 구분: '도매', 거래처명: '주호텔레콤(계산동)', 담당: '김성은', 연락처: '', 주소: '인천 계양구' },
+      { 구분: '도매', 거래처명: '제이비모바일(일산)', 담당: '이수곤', 연락처: '', 주소: '경기 고양시' },
+      { 구분: '도매', 거래처명: '테두리통신(평택)', 담당: '임종우', 연락처: '', 주소: '경기 평택시' },
+      { 구분: '도매', 거래처명: '502(강원)', 담당: '이수곤', 연락처: '', 주소: '강원' },
+      { 구분: '딜러', 거래처명: '의정부고산점(BS텔레콤)', 담당: '안기혁', 연락처: '', 주소: '경기 의정부시' },
+      { 구분: '본점', 거래처명: '한유대리점', 담당: '안기혁', 연락처: '', 주소: '서울' },
+      { 구분: '본점', 거래처명: '한유대리점 녹양점(새서울정보통신)', 담당: '윤전환', 연락처: '', 주소: '경기 의정부시' },
+      { 구분: '본점', 거래처명: '시연 및 진열폰', 담당: '진용창', 연락처: '', 주소: '본사' }
+    ];
+
+    const SAMPLE_INVENTORY = [
+      // 관악구·인접 SM-S942N / SM-S942N_NEW 검정 12곳 (18대)
+      { 담당: '윤전환', 보유처: '보라매점((주)한유리테일)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1428491', 입고일자: '2026-11-29', 보유기간: 23, 시연용: 'N' },
+      { 담당: '윤전환', 보유처: '보라매점((주)한유리테일)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1428521', 입고일자: '2026-11-29', 보유기간: 23, 시연용: 'N' },
+      { 담당: '윤전환', 보유처: '서울대입구역점((주)한유리테일)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1442289', 입고일자: '2026-12-10', 보유기간: 12, 시연용: 'N' },
+      { 담당: '윤전환', 보유처: '서울대입구역점((주)한유리테일)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1444349', 입고일자: '2026-12-02', 보유기간: 20, 시연용: 'N' },
+      { 담당: '윤전환', 보유처: '신반포직영(차차)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1338704', 입고일자: '2026-11-09', 보유기간: 43, 시연용: 'N' },
+      { 담당: '윤전환', 보유처: '신반포직영(차차)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1339083', 입고일자: '2026-11-09', 보유기간: 43, 시연용: 'N' },
+      { 담당: '윤전환', 보유처: '교대역점(라임텔레콤)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1427761', 입고일자: '2026-12-01', 보유기간: 21, 시연용: 'N' },
+      { 담당: '안기혁', 보유처: '남성역점(현텔레콤)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1427727', 입고일자: '2026-11-30', 보유기간: 22, 시연용: 'N' },
+      { 담당: '윤전환', 보유처: '양재본점(현텔레콤)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1490499', 입고일자: '2026-12-15', 보유기간: 7, 시연용: 'N' },
+      { 담당: '윤전환', 보유처: '한유대리점 양재뱅뱅사거리점', 모델: 'SM-S942N', 색상: '검정', 일련번호: '1002520', 입고일자: '2026-07-05', 보유기간: 170, 시연용: 'N' },
+      { 담당: '김성은', 보유처: '19번통신(신도림)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1442254', 입고일자: '2026-12-04', 보유기간: 18, 시연용: 'N' },
+      { 담당: '김성은', 보유처: '19번통신(신도림)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1442493', 입고일자: '2026-12-03', 보유기간: 19, 시연용: 'N' },
+      { 담당: '김성은', 보유처: '19번통신(신도림)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1442516', 입고일자: '2026-12-02', 보유기간: 20, 시연용: 'N' },
+      { 담당: '김성은', 보유처: '19번통신(신도림)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1427740', 입고일자: '2026-12-01', 보유기간: 21, 시연용: 'N' },
+      { 담당: '김성은', 보유처: '위더스', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1328342', 입고일자: '2026-11-15', 보유기간: 37, 시연용: 'N' },
+      { 담당: '이수곤', 보유처: '신세계(잠원)', 모델: 'SM-S942N_NEW', 색상: '검정', 일련번호: '1442659', 입고일자: '2026-12-03', 보유기간: 19, 시연용: 'N' },
+      { 담당: '김성은', 보유처: '휴대폰성지(동작점)', 모델: 'SM-S942N', 색상: '검정', 일련번호: '1120426', 입고일자: '2026-08-24', 보유기간: 120, 시연용: 'N' },
+      { 담당: '김성은', 보유처: '랜퉁텔레콤(구로)', 모델: 'SM-S942N', 색상: '검정', 일련번호: '0174735', 입고일자: '2026-03-24', 보유기간: 273, 시연용: 'N' },
+      // 아이폰 에어(IPA_256GB / 512GB / 1TB) 10대
+      { 담당: '윤전환', 보유처: '양재본점(현텔레콤)', 모델: 'IPA_512GB', 색상: '파랑', 일련번호: 'D4677Y93TM', 입고일자: '2026-12-18', 보유기간: 4, 시연용: 'N' },
+      { 담당: '안기혁', 보유처: '한유대리점', 모델: 'IPA_512GB', 색상: '파랑', 일련번호: 'FW7XX30P37', 입고일자: '2026-11-26', 보유기간: 26, 시연용: 'N' },
+      { 담당: '안기혁', 보유처: '한유대리점', 모델: 'IPA_1TB', 색상: '파랑', 일련번호: 'HWQLGQ39HP', 입고일자: '2025-09-18', 보유기간: 460, 시연용: 'N' },
+      { 담당: '안기혁', 보유처: '한유대리점', 모델: 'IPA_1TB', 색상: '금색', 일련번호: 'LG47VQ79J4', 입고일자: '2025-09-18', 보유기간: 460, 시연용: 'N' },
+      { 담당: '정주석', 보유처: '형_오케이모바일(성남)', 모델: 'IPA_256GB', 색상: '검정', 일련번호: 'FFKX3544XW', 입고일자: '2026-11-26', 보유기간: 26, 시연용: 'N' },
+      { 담당: '김성은', 보유처: '주호텔레콤(계산동)', 모델: 'IPA_256GB', 색상: '파랑', 일련번호: 'KDP7322LJT', 입고일자: '2026-12-14', 보유기간: 8, 시연용: 'N' },
+      { 담당: '이수곤', 보유처: '제이비모바일(일산)', 모델: 'IPA_256GB', 색상: '검정', 일련번호: 'HF2PQC625D', 입고일자: '2026-12-11', 보유기간: 11, 시연용: 'N' },
+      { 담당: '안기혁', 보유처: '의정부고산점(BS텔레콤)', 모델: 'IPA_256GB', 색상: '파랑', 일련번호: 'FQ24VM02MJ', 입고일자: '2026-12-20', 보유기간: 2, 시연용: 'N' },
+      { 담당: '임종우', 보유처: '테두리통신(평택)', 모델: 'IPA_256GB', 색상: '파랑', 일련번호: 'DP4GWK6L1P', 입고일자: '2026-11-23', 보유기간: 29, 시연용: 'N' },
+      { 담당: '이수곤', 보유처: '502(강원)', 모델: 'IPA_512GB', 색상: '화이트', 일련번호: 'MK3QP1W9R1', 입고일자: '2026-08-27', 보유기간: 117, 시연용: 'N' },
+      // 시연용 2대
+      { 담당: '윤전환', 보유처: '한유대리점 녹양점(새서울정보통신)', 모델: 'IPAD AIR 4TH_256GB', 색상: '검정', 일련번호: 'GG7H209HQ195', 입고일자: '2024-10-15', 보유기간: 798, 시연용: 'Y' },
+      { 담당: '진용창', 보유처: '시연 및 진열폰', 모델: 'IPAD AIR 4TH_256GB', 색상: '검정', 일련번호: 'GG7H104UQ195', 입고일자: '2023-01-19', 보유기간: 1434, 시연용: 'Y' },
+      // SM-S948N 일반 3대
+      { 담당: '김성은', 보유처: '19번통신(신도림)', 모델: 'SM-S948N', 색상: '화이트', 일련번호: 'S948WH001', 입고일자: '2026-12-21', 보유기간: 1, 시연용: 'N' },
+      { 담당: '임종우', 보유처: '테두리통신(평택)', 모델: 'SM-S948N', 색상: '라이트블루', 일련번호: 'S948LB002', 입고일자: '2026-10-10', 보유기간: 73, 시연용: 'N' },
+      { 담당: '이수곤', 보유처: '신세계(잠원)', 모델: 'SM-S948N', 색상: '검정', 일련번호: 'S948BK003', 입고일자: '2026-11-12', 보유기간: 40, 시연용: 'N' }
+    ];
+
+    let inventoryData = [];
+    let partnerBizFilter = '전체';
+    let invViewMode = 'store';
+    let ttsEnabled = true;
+    let recognition = null;
+    let isRecording = false;
+    let latestTranscript = '';
+    let donutChart = null;
+
+    // =========================================================
+    // 2. 초기화 & 테마
+    // =========================================================
+    function init() {
+      // 다크모드 복원
+      if (localStorage.getItem('hanyu_theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+        document.getElementById('themeIcon').textContent = '☀️';
+      }
+
+      // file:// 체크
+      if (window.location.protocol === 'file:') {
+        document.getElementById('fileProtoBanner').classList.remove('hidden');
+      }
+
+      // 데이터 및 기준 시각 로드
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        inventoryData = saved ? JSON.parse(saved) : buildMerged(SAMPLE_INVENTORY);
+        const savedRef = localStorage.getItem(STORAGE_KEY + "_refdate");
+        if (savedRef) {
+          const badge = document.getElementById("refDateBadge");
+          if (badge) badge.textContent = savedRef + " 기준";
+        }
+      } catch (e) {
+        inventoryData = buildMerged(SAMPLE_INVENTORY);
+      }
+
+      setupDropZone();
+      populatePartnerManagers();
+      refreshAllViews();
+      switchTab('chat');
+      appendWelcome();
+    }
+
+    function buildMerged(rows) {
+      const pMap = new Map(SAMPLE_PARTNERS.map(p => [p.거래처명, p]));
+      return rows.map(r => {
+        const store = String(r.보유처 || '').trim();
+        const p = pMap.get(store) || {};
+        return {
+          담당: String(r.담당 || r.영업담당 || p.담당 || '미지정').trim(),
+          보유처: store || '미지정',
+          모델: String(r.모델 || r.대표모델명 || '-').trim(),
+          색상: String(r.색상 || '-').trim(),
+          일련번호: String(r.일련번호 || '-').trim(),
+          입고일자: String(r.입고일자 || '-').slice(0, 10),
+          보유기간: Number(r.보유기간) || 0,
+          시연용: String(r.시연용 || r.시연재고여부 || 'N').toUpperCase() === 'Y' ? 'Y' : 'N',
+          구분: String(r.구분 || p.구분 || '기타').trim(),
+          연락처: String(r.연락처 || p.연락처 || '').trim(),
+          주소: String(r.주소 || p.주소 || '').trim()
+        };
+      });
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      document.getElementById('themeIcon').textContent = isDark ? '☀️' : '🌙';
+      localStorage.setItem('hanyu_theme', isDark ? 'dark' : 'light');
+      renderDonut();
+    }
+
+    function refreshAllViews() {
+      const total = inventoryData.length;
+      const retail = inventoryData.filter(d => d.구분 === '소매').length;
+      const demo = inventoryData.filter(d => d.시연용 === 'Y').length;
+
+      document.getElementById('miniTotalCount').textContent = total;
+      document.getElementById('miniRetailCount').textContent = retail;
+      document.getElementById('miniDemoCount').textContent = demo;
+
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiStores').textContent = `보유처 ${new Set(inventoryData.map(d => d.보유처)).size}곳`;
+      document.getElementById('kpiRetailPct').textContent = total ? Math.round((retail / total) * 100) : 0;
+      document.getElementById('kpiRetailCount').textContent = `소매 ${retail}대`;
+
+      applyInventoryFilters();
+      renderPartners();
+      renderDonut();
+    }
+
+    // =========================================================
+    // 3. 네비게이션 탭 전환
+    // =========================================================
+    function switchTab(tab) {
+      ['chat', 'inventory', 'partners', 'settings'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+
+      document.querySelectorAll('.nav-pc-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = active
+          ? 'nav-pc-btn px-4 py-1.5 rounded-xl text-sm font-bold bg-brand-navy dark:bg-brand-blue text-white shadow-sm transition'
+          : 'nav-pc-btn px-4 py-1.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+      });
+
+      document.querySelectorAll('.nav-mob-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = active
+          ? 'nav-mob-btn flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl bg-brand-blue/10 text-brand-blue dark:bg-brand-blue/20 dark:text-sky-300 transition'
+          : 'nav-mob-btn flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl text-slate-500 dark:text-slate-400 transition';
+      });
+
+      if (tab === 'inventory') setTimeout(renderDonut, 50);
+    }
+
+    // =========================================================
+    // 4. [AI 대화 검색] 오프라인 자연어 파서 & 음성(STT/TTS)
+    // =========================================================
+    function appendWelcome() {
+      const box = document.getElementById('chatMessages');
+      box.innerHTML = '';
+      appendBot(`
+        <div class="space-y-1.5 text-sm leading-relaxed">
+          <p class="font-extrabold text-brand-navy dark:text-white">안녕하세요, 형님! 한유넥스텔 재고 비서입니다.</p>
+          <p class="text-xs text-slate-600 dark:text-slate-300">추천 칩을 누르거나 하단 <strong>마이크 버튼</strong>으로 말씀해 보세요. 오프라인에서 즉시 검색하고 음성으로 답변합니다.</p>
+        </div>
+      `);
+    }
+
+    function clearChat() {
+      stopSpeaking();
+      appendWelcome();
+    }
+
+    function askQuick(text) {
+      handleQuery(text);
+    }
+
+    function handleChatSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = '';
+      handleQuery(q);
+    }
+
+    function parseQuery(raw) {
+      const q = raw.trim();
+      const lower = q.toLowerCase();
+      const intent = { models: [], colors: [], regions: [], biz: [], managers: [], askSerial: /일련번호|시리얼|sn|s\/n/i.test(q), askCount: /몇\s*대|수량|개수/.test(q), nearGangnam: /강남/.test(q) };
+
+      if (q.includes('942')) intent.models.push('sm-s942n');
+      if (q.includes('948')) intent.models.push('sm-s948n');
+      if (q.includes('아이폰 에어') || q.includes('에어') || lower.includes('ipa')) intent.models.push('ipa_');
+      if (q.includes('시연')) intent.models.push('ipad');
+
+      ['검정', '화이트', '파랑', '금색', '라이트블루'].forEach(c => { if (q.includes(c)) intent.colors.push(c); });
+      ['소매', '도매', '딜러', '본점'].forEach(b => { if (q.includes(b)) intent.biz.push(b); });
+      ['윤전환', '안기혁', '정주석', '김성은', '이수곤', '임종우', '진용창'].forEach(m => { if (q.includes(m)) intent.managers.push(m); });
+      ['관악구', '관악', '서초구', '서초', '신반포', '양재', '보라매', '서울대', '신도림', '성남', '계산동', '일산', '의정부', '평택', '강원'].forEach(r => {
+        if (q.includes(r)) intent.regions.push(r === '강남' ? '서초' : r);
+      });
+      if (intent.nearGangnam && !intent.regions.includes('서초')) intent.regions.push('서초');
+
+      return intent;
+    }
+
+    function handleQuery(text) {
+      appendUser(text);
+      const intent = parseQuery(text);
+      const retailFirst = document.getElementById('chatRetailFirst').checked;
+
+      let res = inventoryData.filter(d => {
+        const ml = d.모델.toLowerCase();
+        if (intent.models.length && !intent.models.some(m => ml.includes(m))) return false;
+        if (intent.colors.length && !intent.colors.some(c => d.색상.includes(c))) return false;
+        if (intent.biz.length && !intent.biz.includes(d.구분)) return false;
+        if (intent.managers.length && !intent.managers.includes(d.담당)) return false;
+        if (intent.regions.length && !intent.regions.some(r => `${d.보유처} ${d.주소}`.includes(r))) return false;
+        return true;
+      });
+
+      if (!intent.models.length && !intent.colors.length && !intent.biz.length && !intent.managers.length && !intent.regions.length) {
+        const tokens = text.toLowerCase().split(/\s+/).filter(Boolean);
+        res = inventoryData.filter(d => tokens.every(t => `${d.모델} ${d.색상} ${d.보유처} ${d.담당} ${d.구분} ${d.주소} ${d.일련번호}`.toLowerCase().includes(t)));
+      }
+
+      res.sort((a, b) => {
+        if (retailFirst) {
+          const pa = BIZ_PRIORITY[a.구분] || 9;
+          const pb = BIZ_PRIORITY[b.구분] || 9;
+          if (pa !== pb) return pa - pb;
+        }
+        return b.보유기간 - a.보유기간;
+      });
+
+      if (!res.length) {
+        const msg = '조건에 맞는 재고를 찾지 못했습니다.';
+        appendBot(`<p class="text-sm text-slate-600 dark:text-slate-300">${msg}</p>`);
+        speakText(msg);
+        return;
+      }
+
+      // 보유처별 그룹핑
+      const map = new Map();
+      res.forEach(d => {
+        if (!map.has(d.보유처)) map.set(d.보유처, { ...d, items: [] });
+        map.get(d.보유처).items.push(d);
+      });
+      const stores = [...map.values()];
+      const firstStore = stores[0].보유처.replace(/\(.*?\)/g, '');
+      const spoken = `${firstStore} 등 ${stores.length}곳에 총 ${res.length}대가 있습니다.`;
+      speakText(spoken);
+
+      const cards = stores.slice(0, 10).map(s => `
+        <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${badgeHtml(s.구분)}
+              <span class="text-xs font-extrabold text-slate-900 dark:text-white">${esc(s.보유처)}</span>
+            </div>
+            <span class="text-xs font-extrabold text-brand-blue dark:text-sky-400 shrink-0">${s.items.length}대</span>
+          </div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">
+            담당 ${esc(s.담당)} ${s.주소 ? `· ${esc(s.주소)}` : ''}
+            ${s.연락처 ? `· <a href="tel:${escAttr(s.연락처)}" class="text-brand-blue dark:text-sky-400 font-semibold hover:underline">📞 ${esc(s.연락처)}</a>` : ''}
+          </div>
+          <div class="flex flex-wrap gap-1">
+            ${s.items.map(i => `
+              <button onclick="copyText('${escAttr(i.일련번호)}', 'S/N 복사됨')"
+                class="px-2 py-0.5 rounded-lg text-[10px] font-mono ${intent.askSerial ? 'bg-amber-100 text-amber-900 font-bold border border-amber-300' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
+                ${esc(i.모델)} · ${esc(i.색상)} · ${esc(i.일련번호)}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      appendBot(`
+        <div class="space-y-2">
+          <div class="flex items-center justify-between pb-1.5 border-b border-slate-100 dark:border-slate-700">
+            <span class="text-xs font-extrabold text-brand-navy dark:text-white">검색 결과: 총 ${res.length}대 (${stores.length}곳)</span>
+            <button onclick="speakText('${escAttr(spoken)}')" class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 font-semibold">🔊 듣기</button>
+          </div>
+          ${cards}
+        </div>
+      `);
+    }
+
+    function appendUser(text) {
+      const box = document.getElementById('chatMessages');
+      const div = document.createElement('div');
+      div.className = 'flex justify-end';
+      div.innerHTML = `<div class="max-w-[82%] px-3.5 py-2 rounded-2xl rounded-tr-sm bg-brand-blue text-white text-sm font-medium shadow-sm">${esc(text)}</div>`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function appendBot(html) {
+      const box = document.getElementById('chatMessages');
+      const div = document.createElement('div');
+      div.className = 'flex justify-start items-start gap-2';
+      div.innerHTML = `
+        <div class="w-7 h-7 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+          <svg width="16" height="16" viewBox="0 0 40 40" fill="none"><path d="M4 11L15 6V18L4 23V11Z" fill="#1D63ED"/><path d="M4 25L15 20V31L4 36V25Z" fill="#0EA5E9"/><path d="M16 5L24 9V25L16 21V5Z" fill="#F59E0B"/><path d="M26 11L36 6V29L26 34V11Z" fill="#10B981"/></svg>
+        </div>
+        <div class="max-w-[88%] sm:max-w-[80%] w-full px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm">${html}</div>
+      `;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    // TTS / STT
+    function toggleTTS() {
+      ttsEnabled = !ttsEnabled;
+      const btn = document.getElementById('ttsToggleBtn');
+      document.getElementById('ttsIcon').textContent = ttsEnabled ? '🔊' : '🔇';
+      document.getElementById('ttsLabel').textContent = ttsEnabled ? '음성 ON' : '음성 OFF';
+      btn.className = ttsEnabled
+        ? 'inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 transition active:scale-95'
+        : 'inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700 transition active:scale-95';
+      if (!ttsEnabled) stopSpeaking();
+      showToast(ttsEnabled ? '음성 답변 ON' : '음성 답변 OFF');
+    }
+
+    function speakText(text) {
+      if (!ttsEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'ko-KR';
+        u.rate = 1.05;
+        const stopBtn = document.getElementById('ttsStopBtn');
+        u.onstart = () => stopBtn.classList.remove('hidden');
+        u.onend = () => stopBtn.classList.add('hidden');
+        u.onerror = () => stopBtn.classList.add('hidden');
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    function stopSpeaking() {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      document.getElementById('ttsStopBtn').classList.add('hidden');
+    }
+
+    function toggleVoiceInput() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return openMicModal('이 브라우저는 음성 인식을 지원하지 않습니다. Chrome 최신 버전을 사용해 주세요.');
+      if (isRecording && recognition) return stopVoiceRecognition();
+
+      stopSpeaking();
+      latestTranscript = '';
+      recognition = new SR();
+      recognition.lang = 'ko-KR';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      const micBtn = document.getElementById('micBtn');
+      const banner = document.getElementById('listeningBanner');
+      const interimEl = document.getElementById('interimTranscript');
+
+      recognition.onstart = () => {
+        isRecording = true;
+        micBtn.classList.add('mic-active-ring', 'from-rose-500', 'to-rose-600');
+        banner.classList.remove('hidden');
+        interimEl.textContent = '말씀이 끝나면 자동으로 검색됩니다.';
+      };
+      recognition.onresult = e => {
+        let txt = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) txt += e.results[i][0].transcript;
+        latestTranscript = txt.trim();
+        interimEl.textContent = latestTranscript;
+      };
+      recognition.onerror = e => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          openMicModal('마이크 권한이 차단되었습니다. 브라우저 설정에서 허용해 주세요.');
+        } else {
+          showToast('음성을 다시 말씀해 주세요.');
+        }
+      };
+      recognition.onend = () => {
+        isRecording = false;
+        micBtn.classList.remove('mic-active-ring', 'from-rose-500', 'to-rose-600');
+        banner.classList.add('hidden');
+        if (latestTranscript) handleQuery(latestTranscript);
+      };
+      try { recognition.start(); } catch (e) { openMicModal('마이크를 시작할 수 없습니다.'); }
+    }
+
+    function stopVoiceRecognition() {
+      if (recognition) try { recognition.stop(); } catch (e) {}
+    }
+
+    function checkMicPermission() {
+      if (window.location.protocol === 'file:') {
+        return openMicModal('현재 file:// 환경입니다. 폴드7에서 마이크를 쓰시려면 배포된 https:// 주소(GitHub Pages)로 열어 주세요.');
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return openMicModal('이 브라우저는 마이크 API를 지원하지 않습니다.');
+      }
+      navigator.mediaDevices.getUserMedia({ audio: true })
+        .then(stream => {
+          stream.getTracks().forEach(t => t.stop());
+          showToast('마이크 권한이 정상 허용되어 있습니다! ✅');
+        })
+        .catch(() => openMicModal('마이크 권한이 차단되어 있습니다. 주소창 왼쪽 자물쇠에서 허용해 주세요.'));
+    }
+
+    function openMicModal(reason) {
+      const r = document.getElementById('micModalReason');
+      if (reason) { r.textContent = reason; r.classList.remove('hidden'); }
+      else r.classList.add('hidden');
+      document.getElementById('micModal').classList.remove('hidden');
+    }
+    function closeMicModal() { document.getElementById('micModal').classList.add('hidden'); }
+
+    // =========================================================
+    // 5. [재고 대시보드/조회]
+    // =========================================================
+    function setInventoryView(mode) {
+      invViewMode = mode;
+      document.getElementById('segStore').className = mode === 'store'
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 text-brand-navy dark:text-white shadow-sm transition'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 transition';
+      document.getElementById('segSerial').className = mode === 'serial'
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 text-brand-navy dark:text-white shadow-sm transition'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 transition';
+      applyInventoryFilters();
+    }
+
+    function applyInventoryFilters() {
+      const raw = document.getElementById('invSearchInput').value.toLowerCase().trim();
+      const retailFirst = document.getElementById('invRetailFirst').checked;
+      const tokens = raw.split(/\s+/).filter(Boolean).map(t => {
+        if (t === '942') return 'sm-s942n';
+        if (t === '948') return 'sm-s948n';
+        if (t === '에어') return 'ipa_';
+        return t;
+      }).filter(t => t !== '아이폰');
+
+      let list = inventoryData.filter(d => {
+        if (!tokens.length) return true;
+        const hay = `${d.모델} ${d.색상} ${d.보유처} ${d.담당} ${d.구분} ${d.주소} ${d.일련번호}`.toLowerCase();
+        return tokens.every(t => hay.includes(t));
+      });
+
+      list.sort((a, b) => {
+        if (retailFirst) {
+          const pa = BIZ_PRIORITY[a.구분] || 9;
+          const pb = BIZ_PRIORITY[b.구분] || 9;
+          if (pa !== pb) return pa - pb;
+        }
+        return b.보유기간 - a.보유기간;
+      });
+
+      document.getElementById('invResultCount').textContent = list.length;
+      document.getElementById('invStoreCount').textContent = new Set(list.map(d => d.보유처)).size;
+
+      const box = document.getElementById('invResultsContainer');
+      if (!list.length) {
+        box.innerHTML = `<div class="bg-white dark:bg-slate-900 rounded-2xl p-10 text-center text-sm text-slate-400 border border-slate-200 dark:border-slate-800">검색 결과가 없습니다.</div>`;
+        return;
+      }
+
+      if (invViewMode === 'store') {
+        const grouped = new Map();
+        list.forEach(d => {
+          if (!grouped.has(d.보유처)) grouped.set(d.보유처, { ...d, items: [] });
+          grouped.get(d.보유처).items.push(d);
+        });
+        box.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">` + [...grouped.values()].map(s => `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-soft flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  ${badgeHtml(s.구분)}
+                  <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">${esc(s.보유처)}</h3>
+                </div>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-brand-blue/10 text-brand-blue dark:text-sky-300 shrink-0">${s.items.length}대</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">담당 ${esc(s.담당)} · ${esc(s.주소 || '주소 미등록')}</p>
+              <div class="mt-2.5 flex flex-wrap gap-1.5">
+                ${s.items.map(i => `
+                  <button onclick="copyText('${escAttr(i.일련번호)}', '일련번호 복사됨')"
+                    class="px-2 py-1 rounded-lg text-[11px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-blue hover:text-white transition">
+                    ${esc(i.모델)} · ${esc(i.색상)} · ${esc(i.일련번호)}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+              ${s.연락처 ? `<a href="tel:${escAttr(s.연락처)}" class="font-bold text-brand-blue dark:text-sky-400 hover:underline">📞 ${esc(s.연락처)}</a>` : '<span class="text-slate-400">연락처 없음</span>'}
+              <span class="text-[11px] text-slate-400">S/N 탭하면 복사</span>
+            </div>
+          </div>
+        `).join('') + `</div>`;
+      } else {
+        box.innerHTML = `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-soft overflow-hidden">
+            <div class="overflow-x-auto scrollbar-thin">
+              <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-800 text-xs sm:text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-300 font-semibold">
+                  <tr>
+                    <th class="px-4 py-3 text-left">구분</th>
+                    <th class="px-4 py-3 text-left">모델</th>
+                    <th class="px-4 py-3 text-left">색상</th>
+                    <th class="px-4 py-3 text-left">보유처</th>
+                    <th class="px-4 py-3 text-left">일련번호</th>
+                    <th class="px-4 py-3 text-right">보유일</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                  ${list.map(d => `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <td class="px-4 py-2.5 whitespace-nowrap">${badgeHtml(d.구분)}</td>
+                      <td class="px-4 py-2.5 font-bold whitespace-nowrap">${esc(d.모델)}</td>
+                      <td class="px-4 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">${esc(d.색상)}</td>
+                      <td class="px-4 py-2.5 whitespace-nowrap">${esc(d.보유처)}</td>
+                      <td class="px-4 py-2.5 whitespace-nowrap">
+                        <button onclick="copyText('${escAttr(d.일련번호)}', '일련번호 복사됨')" class="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-brand-blue hover:text-white transition">${esc(d.일련번호)}</button>
+                      </td>
+                      <td class="px-4 py-2.5 text-right font-bold ${d.보유기간 >= 180 ? 'text-rose-500' : ''}">${d.보유기간}일</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      }
+    }
+
+    function renderDonut() {
+      const counts = { 'SM-S942N 계열': 0, '아이폰 에어(IPA)': 0, 'SM-S948N': 0, '시연/기타': 0 };
+      inventoryData.forEach(d => {
+        if (d.모델.includes('S942')) counts['SM-S942N 계열']++;
+        else if (d.모델.includes('IPA_')) counts['아이폰 에어(IPA)']++;
+        else if (d.모델.includes('S948')) counts['SM-S948N']++;
+        else counts['시연/기타']++;
+      });
+
+      const colors = ['#1D63ED', '#10B981', '#F59E0B', '#64748B'];
+      document.getElementById('modelMiniLegend').innerHTML = Object.entries(counts).map(([k, v], i) => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+          <span class="w-2 h-2 rounded-full" style="background:${colors[i]}"></span>${k} <strong>${v}</strong>
+        </span>
+      `).join('');
+
+      const ctx = document.getElementById('modelDonutChart');
+      if (!ctx) return;
+      if (donutChart) donutChart.destroy();
+      donutChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(counts),
+          datasets: [{ data: Object.values(counts), backgroundColor: colors, borderWidth: 0 }]
+        },
+        options: { responsive: true, maintainAspectRatio: true, cutout: '65%', plugins: { legend: { display: false } } }
+      });
+    }
+
+    function exportInventory(type = 'xlsx') {
+      const ws = XLSX.utils.json_to_sheet(inventoryData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '재고현황');
+      XLSX.writeFile(wb, `한유넥스텔_재고_${new Date().toISOString().slice(0, 10)}.${type}`);
+      showToast('엑셀 파일로 저장되었습니다.');
+    }
+
+    // =========================================================
+    // 6. [거래처 관리]
+    // =========================================================
+    function populatePartnerManagers() {
+      const sel = document.getElementById('partnerManagerSelect');
+      const mgrs = [...new Set(SAMPLE_PARTNERS.map(p => p.담당))].filter(Boolean).sort();
+      sel.innerHTML = `<option value="">영업담당 전체</option>` + mgrs.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+    }
+
+    function setPartnerBiz(biz) {
+      partnerBizFilter = biz;
+      document.querySelectorAll('.partner-biz-chip').forEach(btn => {
+        const active = btn.dataset.biz === biz;
+        btn.className = active
+          ? 'partner-biz-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold bg-brand-navy dark:bg-brand-blue text-white transition'
+          : 'partner-biz-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition';
+      });
+      renderPartners();
+    }
+
+    function renderPartners() {
+      const mgr = document.getElementById('partnerManagerSelect').value;
+      const q = document.getElementById('partnerSearchInput').value.toLowerCase().trim();
+      const filtered = SAMPLE_PARTNERS.filter(p => {
+        if (partnerBizFilter !== '전체' && p.구분 !== partnerBizFilter) return false;
+        if (mgr && p.담당 !== mgr) return false;
+        if (q && !`${p.거래처명} ${p.주소} ${p.연락처} ${p.담당}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById('partnersGrid').innerHTML = filtered.map(p => {
+        const count = inventoryData.filter(d => d.보유처 === p.거래처명).length;
+        return `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-soft flex flex-col justify-between gap-2.5">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                ${badgeHtml(p.구분)}
+                <span class="text-xs font-extrabold text-brand-blue dark:text-sky-400">재고 ${count}대</span>
+              </div>
+              <h3 class="mt-2 text-sm font-extrabold text-slate-900 dark:text-white">${esc(p.거래처명)}</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">담당: ${esc(p.담당)} · ${esc(p.주소 || '주소 미등록')}</p>
+            </div>
+            <div class="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+              ${p.연락처 ? `<a href="tel:${escAttr(p.연락처)}" class="font-bold text-brand-blue dark:text-sky-400 hover:underline">📞 ${esc(p.연락처)}</a>` : '<span class="text-slate-400">연락처 미등록</span>'}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // =========================================================
+    // 7. [엑셀/설정] 드래그 앤 드롭 (덮어쓰기 / 병합)
+    // =========================================================
+    function setupDropZone() {
+      const dz = document.getElementById('dropZone');
+      ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drop-active'); }));
+      ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drop-active'); }));
+      dz.addEventListener('drop', e => { if (e.dataTransfer.files[0]) processExcelFile(e.dataTransfer.files[0]); });
+    }
+
+    function handleExcelSelect(e) {
+      if (e.target.files[0]) processExcelFile(e.target.files[0]);
+    }
+
+    function processExcelFile(file) {
+      const mode = document.querySelector('input[name="uploadMode"]:checked').value;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+          if (!rows.length) return showToast('엑셀 파일에 데이터가 없습니다.');
+
+          const merged = buildMerged(rows);
+          inventoryData = mode === 'overwrite' ? merged : [...inventoryData, ...merged];
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(inventoryData));
+          const nowStr = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 19);
+          localStorage.setItem(STORAGE_KEY + '_refdate', nowStr);
+          const refBadge = document.getElementById('refDateBadge');
+          if (refBadge) refBadge.textContent = nowStr + ' 기준';
+          document.getElementById('uploadStatusText').textContent = `적용 완료: ${file.name} (${mode === 'overwrite' ? '덮어쓰기' : '병합'} · 총 ${inventoryData.length}대)`;
+          refreshAllViews();
+          showToast(`${rows.length}건 반영 완료!`);
+        } catch (err) {
+          showToast('파일을 읽는 중 오류가 발생했습니다.');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function resetToSample() {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(STORAGE_KEY + '_refdate');
+      const refBadge = document.getElementById('refDateBadge');
+      if (refBadge) refBadge.textContent = '2026-12-22 01:01:37 기준';
+      inventoryData = buildMerged(SAMPLE_INVENTORY);
+      document.getElementById('uploadStatusText').textContent = '내장 샘플 33건으로 복원되었습니다.';
+      refreshAllViews();
+      appendWelcome();
+      showToast('샘플 33건 복원 완료');
+    }
+
+    // =========================================================
+    // 8. 공통 유틸리티
+    // =========================================================
+    function badgeHtml(type) {
+      const m = {
+        '소매': 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+        '본점': 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
+        '도매': 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
+        '딜러': 'bg-purple-500/15 text-purple-700 dark:text-purple-300'
+      };
+      return `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold ${m[type] || 'bg-slate-200 text-slate-600'}">${esc(type)}</span>`;
+    }
+
+    function copyText(text, msg = '복사됨') {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast(`${msg}: ${text}`); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+    }
+
+    function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
+    function escAttr(s) { return String(s ?? '').replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
+
+    let deferredInstallPrompt = null;
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const btn = document.getElementById('pwaInstallBtn');
+      if (btn) btn.classList.remove('hidden');
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      const btn = document.getElementById('pwaInstallBtn');
+      if (btn) btn.classList.add('hidden');
+      showToast('홈 화면에 앱이 설치되었습니다! ✅');
+    });
+
+    async function promptPwaInstall() {
+      if (!deferredInstallPrompt) {
+        showToast('크롬 우측 상단 ⋮ → 홈 화면에 추가를 눌러 주세요.');
+        return;
+      }
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') {
+        deferredInstallPrompt = null;
+        const btn = document.getElementById('pwaInstallBtn');
+        if (btn) btn.classList.add('hidden');
+      }
+    }
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
