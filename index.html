@@ -795,17 +795,127 @@
       handleQuery(q);
     }
 
+    // =========================================================
+    // 4-1. 색상 유사어 그룹 (검정·까망·블랙 등 → 같은 색상 계열로 묶어 검색)
+    // =========================================================
+    const COLOR_SYNONYM_GROUPS = [
+      { key: 'black', label: '블랙(검정·까망 계열)', terms: ['블랙', '검정', '검정색', '검은', '검은색', '까망', '까만', '까만색', '흑색', 'black', 'blk', '오닉스', 'onyx', '옵시디언', 'obsidian', '미드나잇', 'midnight', '스페이스블랙', '제트블랙', '팬텀블랙', '티타늄블랙'] },
+      { key: 'white', label: '화이트(흰색·하양 계열)', terms: ['화이트', '흰색', '흰', '하얀', '하얀색', '하양', '하양색', '백색', 'white', 'wht', '스노우', 'snow', '스타라이트', 'starlight', '펄', 'pearl', '클라우드화이트', '실버화이트', '티타늄화이트'] },
+      { key: 'gray', label: '그레이(회색·차콜 계열)', terms: ['그레이', '회색', '쥐색', 'gray', 'grey', 'gry', '차콜', 'charcoal', '그라파이트', 'graphite', '슬레이트', 'slate', '스페이스그레이'] },
+      { key: 'silver', label: '실버(은색 계열)', terms: ['실버', '은색', '은', 'silver', 'slv', '티타늄실버', '내추럴티타늄'] },
+      { key: 'blue', label: '블루(파랑·하늘 계열)', terms: ['블루', '파랑', '파란', '파란색', '청색', 'blue', 'blu', '네이비', 'navy', '남색', '하늘', '하늘색', '스카이', 'sky', '스카이블루', '아이스블루', '코발트', 'cobalt', '사파이어', 'sapphire', '시에라블루', '라이트블루', '미스트블루', '울트라마린'] },
+      { key: 'green', label: '그린(초록 계열)', terms: ['그린', '초록', '초록색', '녹색', '연두', '연두색', 'green', 'grn', '민트', 'mint', '올리브', 'olive', '세이지', 'sage', '에메랄드', '제이드'] },
+      { key: 'purple', label: '퍼플(보라 계열)', terms: ['퍼플', '보라', '보라색', '자주', 'purple', 'prp', '바이올렛', 'violet', '라벤더', 'lavender', '코발트바이올렛', '라일락'] },
+      { key: 'pink', label: '핑크(분홍 계열)', terms: ['핑크', '분홍', '분홍색', 'pink', 'pnk', '로즈', 'rose', '로즈골드', '피치', 'peach', '마젠타'] },
+      { key: 'yellow', label: '옐로우(노랑 계열)', terms: ['옐로우', '노랑', '노란', '노란색', '황색', 'yellow', 'ylw', '앰버', 'amber', '레몬', 'lemon'] },
+      { key: 'gold', label: '골드(금색 계열)', terms: ['골드', '금색', 'gold', 'gld', '샴페인', 'champagne', '라이트골드', '데저트'] },
+      { key: 'orange', label: '오렌지(주황 계열)', terms: ['오렌지', '주황', '주황색', 'orange', 'org', '코랄', 'coral', '테라코타'] },
+      { key: 'red', label: '레드(빨강 계열)', terms: ['레드', '빨강', '빨간', '빨간색', '적색', 'red', '버건디', 'burgundy', '와인', 'wine', '크림슨'] },
+      { key: 'beige', label: '베이지(크림·브라운 계열)', terms: ['크림', 'cream', '아이보리', 'ivory', '베이지', 'beige', '샌드', 'sand', '브라운', '갈색', 'brown', '카키', 'khaki', '타우페'] }
+    ];
+
+    function normalizeColorText(s) {
+      return String(s == null ? '' : s).toLowerCase().replace(/[\s\u00a0]+/g, '').replace(/[()\[\]{}.,\/_:~\-·'"`]/g, '');
+    }
+
+    const COLOR_GROUP_BY_KEY = {};
+    const COLOR_TERM_INDEX = [];
+    COLOR_SYNONYM_GROUPS.forEach(g => {
+      COLOR_GROUP_BY_KEY[g.key] = g;
+      g.terms.forEach(t => {
+        const n = normalizeColorText(t);
+        if (n) COLOR_TERM_INDEX.push({ term: n, groupKey: g.key, len: n.length });
+      });
+    });
+    COLOR_TERM_INDEX.sort((a, b) => b.len - a.len);
+
+    const KOREAN_PARTICLE_SUFFIXES = ['으로', '에서', '부터', '까지', '처럼', '보다', '에게', '한테', '이랑', '정도', '쯤', '이', '가', '은', '는', '을', '를', '도', '로', '만', '의', '에', '서', '와', '과', '요'];
+
+    // 검색어 토큰 하나를 색상 그룹으로 해석 (토큰 전체가 유사어와 정확히 일치할 때만 — '보라매', '김성은', '은평' 같은 단어 오탐 방지)
+    function findColorGroupForToken(rawToken) {
+      const t = normalizeColorText(rawToken);
+      if (!t) return null;
+      // 1) 정확 일치 (긴 용어 우선: 코발트바이올렛 → 퍼플, 실버화이트 → 화이트)
+      let hit = COLOR_TERM_INDEX.find(e => e.term === t);
+      if (hit) return COLOR_GROUP_BY_KEY[hit.groupKey];
+      // 2) 조사가 붙은 경우(예: 검정은, 화이트로, 까망이) — 조사를 떼고 정확히 일치할 때만 인정
+      if (t.length > 1) {
+        for (const suf of KOREAN_PARTICLE_SUFFIXES) {
+          if (t.length > suf.length && t.endsWith(suf)) {
+            const stem = t.slice(0, -suf.length);
+            hit = COLOR_TERM_INDEX.find(e => e.term === stem);
+            if (hit) return COLOR_GROUP_BY_KEY[hit.groupKey];
+          }
+        }
+      }
+      return null;
+    }
+
+    // 검색 문장에서 색상 그룹 추출 (여러 색상이면 모두 반환)
+    function detectColorGroupsInQuery(rawText) {
+      const groups = [];
+      String(rawText || '').split(/\s+/).filter(Boolean).forEach(tok => {
+        const g = findColorGroupForToken(tok);
+        if (g && !groups.some(x => x.key === g.key)) groups.push(g);
+      });
+      return groups;
+    }
+
+    // 단말의 색상명을 하나의 대표 색상 그룹으로 분류 (가장 긴·구체적인 유사어 우선)
+    function classifyItemColorGroup(colorValue) {
+      const norm = normalizeColorText(colorValue);
+      if (!norm || norm === '-') return null;
+      for (const e of COLOR_TERM_INDEX) {
+        if (e.len === 1) {
+          // '은', '흰' 같은 한 글자 유사어는 색상값 전체가 정확히 그 글자일 때만
+          if (norm === e.term) return COLOR_GROUP_BY_KEY[e.groupKey];
+        } else if (norm.includes(e.term)) {
+          return COLOR_GROUP_BY_KEY[e.groupKey];
+        }
+      }
+      return null;
+    }
+
+    // 단말 1건이 해당 색상 그룹에 속하는지 판정 (색상 필드 우선, 색상이 비어 있을 때만 모델명의 단독 색상 토큰 보조)
+    function itemMatchesColorGroup(d, group) {
+      if (!d || !group) return false;
+      const rawColor = d.색상 != null ? d.색상 : (d.color != null ? d.color : '');
+      const colorText = String(rawColor == null ? '' : rawColor).trim();
+      const hasColor = colorText && colorText !== '-';
+      if (hasColor) {
+        const primary = classifyItemColorGroup(colorText);
+        if (primary && primary.key === group.key) return true;
+        // 복합 색상명에 검색 그룹의 유사어가 직접 들어 있으면 매칭 (예: 코발트바이올렛 ← 코발트)
+        const norm = normalizeColorText(colorText);
+        return group.terms.some(t => {
+          const nt = normalizeColorText(t);
+          if (!nt) return false;
+          if (nt.length === 1) return norm === nt;
+          return norm.includes(nt);
+        });
+      }
+      const modelText = String(d.모델 != null ? d.모델 : (d.모델명 != null ? d.모델명 : ''));
+      return modelText.split(/[\s_\/()]+/).filter(Boolean).some(tok => {
+        const g = findColorGroupForToken(tok);
+        return !!(g && g.key === group.key);
+      });
+    }
+
+    function inventoryHay(d) {
+      return `${d.모델} ${d.색상} ${d.보유처} ${d.담당} ${d.구분} ${d.주소} ${d.일련번호}`.toLowerCase();
+    }
+
     function parseQuery(raw) {
       const q = raw.trim();
       const lower = q.toLowerCase();
-      const intent = { models: [], colors: [], regions: [], biz: [], managers: [], askSerial: /일련번호|시리얼|sn|s\/n/i.test(q), askCount: /몇\s*대|수량|개수/.test(q), nearGangnam: /강남/.test(q) };
+      const colorGroups = detectColorGroupsInQuery(q);
+      const intent = { models: [], colors: colorGroups.map(g => g.key), colorGroups, keywords: [], regions: [], biz: [], managers: [], askSerial: /일련번호|시리얼|sn|s\/n/i.test(q), askCount: /몇\s*대|수량|개수/.test(q), nearGangnam: /강남/.test(q) };
 
       if (q.includes('942')) intent.models.push('sm-s942n');
       if (q.includes('948')) intent.models.push('sm-s948n');
       if (q.includes('아이폰 에어') || q.includes('에어') || lower.includes('ipa')) intent.models.push('ipa_');
       if (q.includes('시연')) intent.models.push('ipad');
 
-      ['검정', '화이트', '파랑', '금색', '라이트블루'].forEach(c => { if (q.includes(c)) intent.colors.push(c); });
       ['소매', '도매', '딜러', '본점'].forEach(b => { if (q.includes(b)) intent.biz.push(b); });
       const managerNames = [...new Set([...partnersData.map(p => p.담당), '윤전환', '안기혁', '정주석', '김성은', '이수곤', '임종우', '진용창'])].filter(Boolean);
       managerNames.forEach(m => { if (q.includes(m)) intent.managers.push(m); });
@@ -813,6 +923,30 @@
         if (q.includes(r)) intent.regions.push(r === '강남' ? '서초' : r);
       });
       if (intent.nearGangnam && !intent.regions.includes('서초')) intent.regions.push('서초');
+
+      // 색상 그룹으로 인식되지 않은 나머지 단어 중 실제 재고 데이터에 존재하는 단어는 추가 좁히기 조건으로 반영
+      // (예: '폴드 화이트', '구로 검정'의 '폴드'·'구로'는 함께 좁혀 주고, '아이폰'·'근처'처럼 데이터에 없는 수식어는 무시)
+      const invList = Array.isArray(inventoryData) ? inventoryData : [];
+      const consumed = (tok) => {
+        if (findColorGroupForToken(tok)) return true;
+        if (intent.models.some(m => tok.includes(m) || m.includes(tok))) return true;
+        if (intent.biz.includes(tok)) return true;
+        if (intent.managers.some(m => tok.includes(m))) return true;
+        if (intent.regions.some(r => tok.includes(r))) return true;
+        if (q.includes('시연') && tok.includes('시연')) return true;
+        if (intent.nearGangnam && tok.includes('강남')) return true;
+        if (intent.askSerial && /일련번호|시리얼|sn|s\/n/i.test(tok)) return true;
+        if (intent.askCount && /몇|수량|개수|대/.test(tok)) return true;
+        return false;
+      };
+      q.split(/\s+/).filter(Boolean).forEach(tokRaw => {
+        const tok = tokRaw.toLowerCase().replace(/[()\[\]{},.?!~'"`]/g, '');
+        if (tok.length < 2) return;
+        if (consumed(tok)) return;
+        if (invList.some(d => inventoryHay(d).includes(tok))) {
+          if (!intent.keywords.includes(tok)) intent.keywords.push(tok);
+        }
+      });
 
       return intent;
     }
@@ -827,16 +961,20 @@
       let res = enriched.filter(d => {
         const ml = d.모델.toLowerCase();
         if (intent.models.length && !intent.models.some(m => ml.includes(m))) return false;
-        if (intent.colors.length && !intent.colors.some(c => d.색상.includes(c))) return false;
+        if (intent.colorGroups.length && !intent.colorGroups.some(g => itemMatchesColorGroup(d, g))) return false;
         if (intent.biz.length && !intent.biz.includes(d.구분)) return false;
         if (intent.managers.length && !intent.managers.includes(d.담당)) return false;
         if (intent.regions.length && !intent.regions.some(r => `${d.보유처} ${d.주소}`.includes(r))) return false;
+        if (intent.keywords.length) {
+          const hay = inventoryHay(d);
+          if (!intent.keywords.every(k => hay.includes(k))) return false;
+        }
         return true;
       });
 
-      if (!intent.models.length && !intent.colors.length && !intent.biz.length && !intent.managers.length && !intent.regions.length) {
+      if (!intent.models.length && !intent.colors.length && !intent.biz.length && !intent.managers.length && !intent.regions.length && !intent.keywords.length) {
         const tokens = text.toLowerCase().split(/\s+/).filter(Boolean);
-        res = enriched.filter(d => tokens.every(t => `${d.모델} ${d.색상} ${d.보유처} ${d.담당} ${d.구분} ${d.주소} ${d.일련번호}`.toLowerCase().includes(t)));
+        res = enriched.filter(d => tokens.every(t => inventoryHay(d).includes(t)));
       }
 
       res.sort((a, b) => {
@@ -848,9 +986,11 @@
         return b.보유기간 - a.보유기간;
       });
 
+      const colorLabel = intent.colorGroups.length ? intent.colorGroups.map(g => g.label).join(' / ') : '';
+
       if (!res.length) {
-        const msg = '조건에 맞는 재고를 찾지 못했습니다.';
-        appendBot(`<p class="text-sm text-slate-600 dark:text-slate-300">${msg}</p>`);
+        const msg = colorLabel ? `${colorLabel} 조건에 맞는 재고를 찾지 못했습니다.` : '조건에 맞는 재고를 찾지 못했습니다.';
+        appendBot(`<p class="text-sm text-slate-600 dark:text-slate-300">${esc(msg)}</p>`);
         speakText(msg);
         return;
       }
@@ -863,7 +1003,9 @@
       });
       const stores = [...map.values()];
       const firstStore = stores[0].보유처.replace(/\(.*?\)/g, '');
-      const spoken = `${firstStore} 등 ${stores.length}곳에 총 ${res.length}대가 있습니다.`;
+      const spoken = colorLabel
+        ? `${colorLabel} 조건으로 ${firstStore} 등 ${stores.length}곳에 총 ${res.length}대가 있습니다.`
+        : `${firstStore} 등 ${stores.length}곳에 총 ${res.length}대가 있습니다.`;
       speakText(spoken);
 
       const cards = stores.slice(0, 10).map(s => `
@@ -896,6 +1038,7 @@
             <span class="text-xs font-extrabold text-brand-navy dark:text-white">검색 결과: 총 ${res.length}대 (${stores.length}곳)</span>
             <button onclick="speakText('${escAttr(spoken)}')" class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 font-semibold">🔊 듣기</button>
           </div>
+          ${colorLabel ? `<div class="text-[11px] font-semibold text-brand-blue dark:text-sky-400">🎨 색상 조건: ${esc(colorLabel)}</div>` : ''}
           ${cards}
         </div>
       `);
@@ -1052,11 +1195,25 @@
         return t;
       }).filter(t => t !== '아이폰');
 
+      // 색상 유사어 토큰(검정·까망·블랙·흰색·하양·화이트 등)은 색상 그룹 필터로, 나머지는 기존 텍스트 검색으로 처리
+      const colorFilters = [];
+      const textTokens = [];
+      tokens.forEach(t => {
+        const g = findColorGroupForToken(t);
+        if (g) {
+          if (!colorFilters.some(x => x.key === g.key)) colorFilters.push(g);
+        } else {
+          textTokens.push(t);
+        }
+      });
+
       const pMap = partnerMapByName();
       let list = inventoryData.map(d => itemWithPartner(d, pMap)).filter(d => {
         if (!tokens.length) return true;
-        const hay = `${d.모델} ${d.색상} ${d.보유처} ${d.담당} ${d.구분} ${d.주소} ${d.일련번호}`.toLowerCase();
-        return tokens.every(t => hay.includes(t));
+        const hay = inventoryHay(d);
+        if (!textTokens.every(t => hay.includes(t))) return false;
+        if (colorFilters.length && !colorFilters.some(g => itemMatchesColorGroup(d, g))) return false;
+        return true;
       });
 
       list.sort((a, b) => {
