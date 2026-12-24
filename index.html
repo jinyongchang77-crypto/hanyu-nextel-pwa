@@ -425,6 +425,55 @@
         <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">🔒 공개 페이지 보안을 위해 샘플 데이터의 연락처·상세 주소는 비워 두었습니다(지역명만 표시). 엑셀/CSV 업로드 시 입력한 연락처·주소는 이 기기 브라우저(localStorage)에만 저장되며 서버로 전송되지 않습니다.</p>
       </div>
 
+      <!-- 거래처(연락처·주소) 엑셀/CSV 업로드 카드 -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-soft space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">🏢 거래처(연락처·주소) 엑셀 / CSV 업로드</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">거래처 연락처·주소를 채운 엑셀/CSV를 올리면 재고 현황과 거래처 탭에 즉시 반영됩니다.</p>
+          </div>
+          <!-- 덮어쓰기 / 병합 업데이트 선택 -->
+          <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start">
+            <label class="cursor-pointer">
+              <input type="radio" name="partnerUploadMode" value="overwrite" checked class="sr-only peer" />
+              <span class="block px-3 py-1.5 rounded-lg text-xs font-bold text-slate-500 peer-checked:bg-white dark:peer-checked:bg-slate-900 peer-checked:text-brand-navy dark:peer-checked:text-white peer-checked:shadow-sm transition">덮어쓰기</span>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="partnerUploadMode" value="merge" class="sr-only peer" />
+              <span class="block px-3 py-1.5 rounded-lg text-xs font-bold text-slate-500 peer-checked:bg-white dark:peer-checked:bg-slate-900 peer-checked:text-brand-navy dark:peer-checked:text-white peer-checked:shadow-sm transition">병합 업데이트</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 거래처 드래그 앤 드롭 존 -->
+        <label id="partnerDropZone" class="mt-2 flex flex-col items-center justify-center border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-6 sm:p-8 text-center cursor-pointer hover:border-brand-blue hover:bg-brand-blue/5 transition">
+          <div class="w-11 h-11 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-2.5">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+          </div>
+          <span class="text-sm font-bold text-slate-800 dark:text-slate-100">거래처 엑셀(.xlsx/.xls) 또는 CSV 끌어다 놓기</span>
+          <span class="text-xs text-slate-400 mt-1">또는 터치하여 파일 선택</span>
+          <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handlePartnerExcelSelect(event)" />
+        </label>
+
+        <div class="flex flex-col sm:flex-row gap-2">
+          <button onclick="downloadPartnerTemplate()" class="flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-blue text-white hover:bg-blue-700 transition">⬇️ 양식 다운로드(.xlsx)</button>
+          <button onclick="resetPartnersOnly()" class="flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition">↩️ 거래처만 초기화</button>
+        </div>
+
+        <div id="partnerUploadStatusText" class="text-xs text-slate-500 dark:text-slate-400"></div>
+
+        <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">
+          📋 <strong>지원 컬럼명</strong> — 거래처명: 거래처명·보유처·매장명·상호·상호명 /
+          구분: 구분·채널·유형 / 담당: 담당·영업담당·담당자 /
+          연락처: 연락처·전화·전화번호·휴대폰 / 주소: 주소·상세주소·도로명주소·위치.<br />
+          · <strong>병합 업데이트</strong>는 거래처명 기준으로 기존 항목을 갱신하고 새 거래처를 추가하며, 빈 칸은 기존 값을 유지합니다. <strong>덮어쓰기</strong>는 파일 내용으로 거래처 목록을 통째로 교체합니다.<br />
+          · 재고 엑셀에 <strong>거래처</strong> 또는 <strong>매장</strong> 이름이 든 시트가 함께 있으면 거래처도 자동으로 함께 반영(병합)됩니다.<br />
+          · 업로드한 연락처·주소는 이 기기 브라우저(localStorage)에만 저장되며 서버로 전송되지 않습니다.
+        </p>
+      </div>
+
       <!-- 유틸리티 Bento 카드 -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-soft flex flex-col justify-between gap-3">
@@ -503,6 +552,15 @@
     // =========================================================
     const BIZ_PRIORITY = { '소매': 1, '본점': 2, '도매': 3, '딜러': 4 };
     const STORAGE_KEY = 'hanyu_nextel_2026_data';
+    const PARTNERS_STORAGE_KEY = 'hanyu_nextel_2026_partners';
+    const PARTNERS_META_KEY = PARTNERS_STORAGE_KEY + '_meta';
+    const PARTNER_COLUMNS = {
+      거래처명: ['거래처명', '보유처', '매장명', '상호', '상호명'],
+      구분: ['구분', '채널', '유형'],
+      담당: ['담당', '영업담당', '담당자'],
+      연락처: ['연락처', '전화', '전화번호', '휴대폰'],
+      주소: ['주소', '상세주소', '도로명주소', '위치']
+    };
 
     const SAMPLE_PARTNERS = [
       { 구분: '소매', 거래처명: '보라매점((주)한유리테일)', 담당: '윤전환', 연락처: '', 주소: '서울 관악구' },
@@ -569,6 +627,8 @@
     ];
 
     let inventoryData = [];
+    let partnersData = [];
+    let partnerMeta = null;
     let partnerBizFilter = '전체';
     let invViewMode = 'store';
     let ttsEnabled = true;
@@ -592,10 +652,25 @@
         document.getElementById('fileProtoBanner').classList.remove('hidden');
       }
 
-      // 데이터 및 기준 시각 로드
+      // 거래처 데이터(기기 localStorage) 복원 — 없으면 개인정보 제거된 샘플 사용
+      try {
+        const savedPartners = localStorage.getItem(PARTNERS_STORAGE_KEY);
+        const parsedPartners = savedPartners ? JSON.parse(savedPartners) : null;
+        partnersData = Array.isArray(parsedPartners) && parsedPartners.length
+          ? parsedPartners.map(normalizePartner).filter(p => p.거래처명)
+          : SAMPLE_PARTNERS.map(p => ({ ...p }));
+        const metaRaw = localStorage.getItem(PARTNERS_META_KEY);
+        partnerMeta = metaRaw ? JSON.parse(metaRaw) : null;
+      } catch (e) {
+        partnersData = SAMPLE_PARTNERS.map(p => ({ ...p }));
+        partnerMeta = null;
+      }
+      if (!partnersData.length) partnersData = SAMPLE_PARTNERS.map(p => ({ ...p }));
+
+      // 데이터 및 기준 시각 로드 (저장된 재고도 최신 거래처 정보로 재매핑)
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
-        inventoryData = saved ? JSON.parse(saved) : buildMerged(SAMPLE_INVENTORY);
+        inventoryData = saved ? buildMerged(JSON.parse(saved), true) : buildMerged(SAMPLE_INVENTORY);
         const savedRef = localStorage.getItem(STORAGE_KEY + "_refdate");
         if (savedRef) {
           const badge = document.getElementById("refDateBadge");
@@ -606,19 +681,23 @@
       }
 
       setupDropZone();
+      setupPartnerDropZone();
       populatePartnerManagers();
+      renderPartnerStatus();
       refreshAllViews();
       switchTab('chat');
       appendWelcome();
     }
 
-    function buildMerged(rows) {
-      const pMap = new Map(SAMPLE_PARTNERS.map(p => [p.거래처명, p]));
+    // fromDerived=true: 이미 한 번 거래처와 매핑되어 저장된 재고 행을 재매핑하는 경우
+    // (거래처 목록에서 빠진 보유처의 이전 연락처·주소가 남지 않도록 비움)
+    function buildMerged(rows, fromDerived = false) {
+      const pMap = new Map(partnersData.map(p => [p.거래처명, p]));
       return rows.map(r => {
         const store = String(r.보유처 || '').trim();
-        const p = pMap.get(store) || {};
+        const p = pMap.get(store) || null;
         return {
-          담당: String(r.담당 || r.영업담당 || p.담당 || '미지정').trim(),
+          담당: String((p && p.담당) || r.담당 || r.영업담당 || '미지정').trim(),
           보유처: store || '미지정',
           모델: String(r.모델 || r.대표모델명 || '-').trim(),
           색상: String(r.색상 || '-').trim(),
@@ -626,9 +705,9 @@
           입고일자: String(r.입고일자 || '-').slice(0, 10),
           보유기간: Number(r.보유기간) || 0,
           시연용: String(r.시연용 || r.시연재고여부 || 'N').toUpperCase() === 'Y' ? 'Y' : 'N',
-          구분: String(r.구분 || p.구분 || '기타').trim(),
-          연락처: String(r.연락처 || p.연락처 || '').trim(),
-          주소: String(r.주소 || p.주소 || '').trim()
+          구분: String((p && p.구분) || r.구분 || '기타').trim(),
+          연락처: String(p ? (p.연락처 || '') : (fromDerived ? '' : (r.연락처 || ''))).trim(),
+          주소: String(p ? (p.주소 || '') : (fromDerived ? '' : (r.주소 || ''))).trim()
         };
       });
     }
@@ -728,7 +807,8 @@
 
       ['검정', '화이트', '파랑', '금색', '라이트블루'].forEach(c => { if (q.includes(c)) intent.colors.push(c); });
       ['소매', '도매', '딜러', '본점'].forEach(b => { if (q.includes(b)) intent.biz.push(b); });
-      ['윤전환', '안기혁', '정주석', '김성은', '이수곤', '임종우', '진용창'].forEach(m => { if (q.includes(m)) intent.managers.push(m); });
+      const managerNames = [...new Set([...partnersData.map(p => p.담당), '윤전환', '안기혁', '정주석', '김성은', '이수곤', '임종우', '진용창'])].filter(Boolean);
+      managerNames.forEach(m => { if (q.includes(m)) intent.managers.push(m); });
       ['관악구', '관악', '서초구', '서초', '신반포', '양재', '보라매', '서울대', '신도림', '성남', '계산동', '일산', '의정부', '평택', '강원'].forEach(r => {
         if (q.includes(r)) intent.regions.push(r === '강남' ? '서초' : r);
       });
@@ -742,7 +822,9 @@
       const intent = parseQuery(text);
       const retailFirst = document.getElementById('chatRetailFirst').checked;
 
-      let res = inventoryData.filter(d => {
+      const pMap = partnerMapByName();
+      const enriched = inventoryData.map(d => itemWithPartner(d, pMap));
+      let res = enriched.filter(d => {
         const ml = d.모델.toLowerCase();
         if (intent.models.length && !intent.models.some(m => ml.includes(m))) return false;
         if (intent.colors.length && !intent.colors.some(c => d.색상.includes(c))) return false;
@@ -754,7 +836,7 @@
 
       if (!intent.models.length && !intent.colors.length && !intent.biz.length && !intent.managers.length && !intent.regions.length) {
         const tokens = text.toLowerCase().split(/\s+/).filter(Boolean);
-        res = inventoryData.filter(d => tokens.every(t => `${d.모델} ${d.색상} ${d.보유처} ${d.담당} ${d.구분} ${d.주소} ${d.일련번호}`.toLowerCase().includes(t)));
+        res = enriched.filter(d => tokens.every(t => `${d.모델} ${d.색상} ${d.보유처} ${d.담당} ${d.구분} ${d.주소} ${d.일련번호}`.toLowerCase().includes(t)));
       }
 
       res.sort((a, b) => {
@@ -970,7 +1052,8 @@
         return t;
       }).filter(t => t !== '아이폰');
 
-      let list = inventoryData.filter(d => {
+      const pMap = partnerMapByName();
+      let list = inventoryData.map(d => itemWithPartner(d, pMap)).filter(d => {
         if (!tokens.length) return true;
         const hay = `${d.모델} ${d.색상} ${d.보유처} ${d.담당} ${d.구분} ${d.주소} ${d.일련번호}`.toLowerCase();
         return tokens.every(t => hay.includes(t));
@@ -1101,10 +1184,31 @@
     // =========================================================
     // 6. [거래처 관리]
     // =========================================================
+    function partnerMapByName() {
+      const m = new Map();
+      partnersData.forEach(p => { if (p.거래처명 && !m.has(p.거래처명)) m.set(p.거래처명, p); });
+      return m;
+    }
+
+    function itemWithPartner(d, pMap) {
+      const p = pMap && pMap.get(d.보유처);
+      if (!p) return d;
+      return {
+        ...d,
+        구분: p.구분 || d.구분,
+        담당: p.담당 || d.담당,
+        연락처: p.연락처 || '',
+        주소: p.주소 || ''
+      };
+    }
+
     function populatePartnerManagers() {
       const sel = document.getElementById('partnerManagerSelect');
-      const mgrs = [...new Set(SAMPLE_PARTNERS.map(p => p.담당))].filter(Boolean).sort();
+      if (!sel) return;
+      const prev = sel.value;
+      const mgrs = [...new Set(partnersData.map(p => p.담당))].filter(Boolean).sort();
       sel.innerHTML = `<option value="">영업담당 전체</option>` + mgrs.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+      if (prev && mgrs.includes(prev)) sel.value = prev;
     }
 
     function setPartnerBiz(biz) {
@@ -1121,7 +1225,7 @@
     function renderPartners() {
       const mgr = document.getElementById('partnerManagerSelect').value;
       const q = document.getElementById('partnerSearchInput').value.toLowerCase().trim();
-      const filtered = SAMPLE_PARTNERS.filter(p => {
+      const filtered = partnersData.filter(p => {
         if (partnerBizFilter !== '전체' && p.구분 !== partnerBizFilter) return false;
         if (mgr && p.담당 !== mgr) return false;
         if (q && !`${p.거래처명} ${p.주소} ${p.연락처} ${p.담당}`.toLowerCase().includes(q)) return false;
@@ -1148,8 +1252,12 @@
     }
 
     // =========================================================
-    // 7. [엑셀/설정] 드래그 앤 드롭 (덮어쓰기 / 병합)
+    // 7. [엑셀/설정] 드래그 앤 드롭 (재고 · 거래처)
     // =========================================================
+    function nowSeoulString() {
+      return new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 19);
+    }
+
     function setupDropZone() {
       const dz = document.getElementById('dropZone');
       ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drop-active'); }));
@@ -1159,6 +1267,192 @@
 
     function handleExcelSelect(e) {
       if (e.target.files[0]) processExcelFile(e.target.files[0]);
+      e.target.value = '';
+    }
+
+    function setupPartnerDropZone() {
+      const dz = document.getElementById('partnerDropZone');
+      if (!dz) return;
+      ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drop-active'); }));
+      ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drop-active'); }));
+      dz.addEventListener('drop', e => { if (e.dataTransfer.files[0]) processPartnerFile(e.dataTransfer.files[0]); });
+    }
+
+    function handlePartnerExcelSelect(e) {
+      if (e.target.files[0]) processPartnerFile(e.target.files[0]);
+      e.target.value = '';
+    }
+
+    function normalizePartner(p) {
+      return {
+        구분: String((p && p.구분) || '').trim(),
+        거래처명: String((p && p.거래처명) || '').trim(),
+        담당: String((p && p.담당) || '').trim(),
+        연락처: String((p && p.연락처) || '').trim(),
+        주소: String((p && p.주소) || '').trim()
+      };
+    }
+
+    function normalizePartnerCellValue(field, value) {
+      if (value === null || value === undefined) return '';
+      let s = String(value).trim();
+      // 엑셀에서 전화번호가 숫자로 저장되어 앞자리 0이 빠진 경우 보정
+      if (field === '연락처' && typeof value === 'number' && isFinite(value)) {
+        s = String(Math.trunc(value));
+        if (/^10\d{8}$/.test(s) || /^2\d{7,8}$/.test(s)) s = '0' + s;
+      }
+      return s;
+    }
+
+    function parsePartnerRows(rows) {
+      if (!rows || !rows.length) return null;
+      const allKeys = [];
+      rows.forEach(r => Object.keys(r).forEach(k => { if (!allKeys.includes(k)) allKeys.push(k); }));
+      const norm = k => String(k).replace(/[^0-9a-zA-Z가-힣]/g, '').toLowerCase();
+      const colMap = {};
+      Object.entries(PARTNER_COLUMNS).forEach(([field, aliases]) => {
+        const na = aliases.map(norm);
+        let found = allKeys.find(k => na.includes(norm(k)));
+        if (!found) found = allKeys.find(k => na.some(a => a.length >= 2 && norm(k).includes(a)));
+        if (found) colMap[field] = found;
+      });
+      if (!colMap.거래처명) return null;
+
+      const out = new Map();
+      rows.forEach(r => {
+        const name = normalizePartnerCellValue('거래처명', r[colMap.거래처명]);
+        if (!name) return;
+        const p = normalizePartner({
+          구분: colMap.구분 ? normalizePartnerCellValue('구분', r[colMap.구분]) : '',
+          거래처명: name,
+          담당: colMap.담당 ? normalizePartnerCellValue('담당', r[colMap.담당]) : '',
+          연락처: colMap.연락처 ? normalizePartnerCellValue('연락처', r[colMap.연락처]) : '',
+          주소: colMap.주소 ? normalizePartnerCellValue('주소', r[colMap.주소]) : ''
+        });
+        const key = name.replace(/\s+/g, '').toLowerCase();
+        const prev = out.get(key);
+        if (prev) {
+          // 같은 거래처가 중복으로 들어오면 마지막 행의 값으로 갱신 (빈 칸은 이전 값 유지)
+          out.set(key, {
+            구분: p.구분 || prev.구분,
+            거래처명: prev.거래처명 || p.거래처명,
+            담당: p.담당 || prev.담당,
+            연락처: p.연락처 || prev.연락처,
+            주소: p.주소 || prev.주소
+          });
+        } else {
+          out.set(key, p);
+        }
+      });
+      return [...out.values()];
+    }
+
+    function savePartners(sourceName) {
+      try {
+        localStorage.setItem(PARTNERS_STORAGE_KEY, JSON.stringify(partnersData));
+        partnerMeta = { updatedAt: nowSeoulString(), source: sourceName || '' };
+        localStorage.setItem(PARTNERS_META_KEY, JSON.stringify(partnerMeta));
+      } catch (e) {}
+    }
+
+    function remapInventoryToPartners() {
+      if (!inventoryData.length) return;
+      inventoryData = buildMerged(inventoryData, true);
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(inventoryData)); } catch (e) {}
+    }
+
+    function applyPartners(incoming, mode, sourceName) {
+      const keyOf = name => String(name || '').replace(/\s+/g, '').toLowerCase();
+      let next;
+      if (mode === 'merge') {
+        const map = new Map();
+        partnersData.forEach(p => map.set(keyOf(p.거래처명), { ...p }));
+        incoming.forEach(p => {
+          const k = keyOf(p.거래처명);
+          const prev = map.get(k) || { 구분: '', 거래처명: p.거래처명, 담당: '', 연락처: '', 주소: '' };
+          map.set(k, {
+            구분: p.구분 || prev.구분,
+            거래처명: prev.거래처명 || p.거래처명,
+            담당: p.담당 || prev.담당,
+            연락처: p.연락처 || prev.연락처,
+            주소: p.주소 || prev.주소
+          });
+        });
+        next = [...map.values()];
+      } else {
+        next = incoming.map(p => ({ ...p }));
+      }
+      partnersData = next.map(normalizePartner).filter(p => p.거래처명);
+      savePartners(sourceName);
+      remapInventoryToPartners();
+      populatePartnerManagers();
+      renderPartnerStatus();
+      refreshAllViews();
+      return partnersData.length;
+    }
+
+    function processPartnerFile(file) {
+      const modeEl = document.querySelector('input[name="partnerUploadMode"]:checked');
+      const mode = modeEl ? modeEl.value : 'overwrite';
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+          if (!rows.length) return showToast('거래처 파일에 데이터가 없습니다.');
+          const parsed = parsePartnerRows(rows);
+          if (!parsed) return showToast('거래처명(또는 보유처·매장명·상호) 컬럼을 찾지 못했습니다.');
+          if (!parsed.length) return showToast('반영할 거래처가 없습니다. 거래처명 칸을 확인해 주세요.');
+          const total = applyPartners(parsed, mode, file.name);
+          renderPartnerStatus(`적용 완료: ${file.name} (${mode === 'overwrite' ? '덮어쓰기' : '병합 업데이트'} · ${parsed.length}건 처리 · 총 ${total}곳)`);
+          showToast(`거래처 ${parsed.length}건 반영 완료!`);
+        } catch (err) {
+          showToast('파일을 읽는 중 오류가 발생했습니다.');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function downloadPartnerTemplate() {
+      if (typeof XLSX === 'undefined') return showToast('엑셀 라이브러리를 불러오지 못했습니다. 인터넷 연결 후 다시 시도해 주세요.');
+      const rows = partnersData.map(p => ({
+        구분: p.구분 || '',
+        거래처명: p.거래처명 || '',
+        담당: p.담당 || '',
+        연락처: p.연락처 || '',
+        주소: p.주소 || ''
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows, { header: ['구분', '거래처명', '담당', '연락처', '주소'] });
+      ws['!cols'] = [{ wch: 8 }, { wch: 34 }, { wch: 10 }, { wch: 16 }, { wch: 44 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '거래처');
+      const stamp = nowSeoulString().slice(0, 10).replace(/-/g, '');
+      XLSX.writeFile(wb, `한유넥스텔_거래처_양식_${stamp}.xlsx`);
+      showToast('거래처 양식(.xlsx)을 내려받았습니다.');
+    }
+
+    function resetPartnersOnly() {
+      try {
+        localStorage.removeItem(PARTNERS_STORAGE_KEY);
+        localStorage.removeItem(PARTNERS_META_KEY);
+      } catch (e) {}
+      partnerMeta = null;
+      partnersData = SAMPLE_PARTNERS.map(p => ({ ...p }));
+      remapInventoryToPartners();
+      populatePartnerManagers();
+      renderPartnerStatus(`거래처를 내장 기본 ${SAMPLE_PARTNERS.length}곳으로 복원했습니다.`);
+      refreshAllViews();
+      showToast(`거래처 기본 ${SAMPLE_PARTNERS.length}곳으로 초기화 완료`);
+    }
+
+    function renderPartnerStatus(prefix) {
+      const el = document.getElementById('partnerUploadStatusText');
+      if (!el) return;
+      const base = partnerMeta
+        ? `사용자 업로드 ${partnersData.length}곳 · ${partnerMeta.updatedAt}`
+        : `기본 ${SAMPLE_PARTNERS.length}곳`;
+      el.textContent = prefix ? `${prefix} · ${base}` : `거래처 현황: ${base}`;
     }
 
     function processExcelFile(file) {
@@ -1167,19 +1461,43 @@
       reader.onload = ev => {
         try {
           const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+          // 통합문서에 '거래처' 또는 '매장' 이름이 든 시트가 있으면 자동으로 함께 반영 (병합)
+          const partnerSheetName = wb.SheetNames.length > 1 ? wb.SheetNames.find(n => /거래처|매장/.test(n)) : null;
+          const invSheetName = wb.SheetNames.find(n => n !== partnerSheetName) || wb.SheetNames[0];
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[invSheetName], { defval: '' });
           if (!rows.length) return showToast('엑셀 파일에 데이터가 없습니다.');
+
+          let partnerCount = 0;
+          let partnerNote = '';
+          if (partnerSheetName) {
+            const pRows = XLSX.utils.sheet_to_json(wb.Sheets[partnerSheetName], { defval: '' });
+            const parsed = parsePartnerRows(pRows);
+            if (parsed && parsed.length) {
+              applyPartners(parsed, 'merge', `${file.name} · ${partnerSheetName}`);
+              partnerCount = parsed.length;
+            } else {
+              partnerNote = parsed ? '거래처 시트에 반영할 행 없음' : '거래처 시트에서 거래처명 컬럼을 찾지 못해 건너뜀';
+            }
+          }
 
           const merged = buildMerged(rows);
           inventoryData = mode === 'overwrite' ? merged : [...inventoryData, ...merged];
           localStorage.setItem(STORAGE_KEY, JSON.stringify(inventoryData));
-          const nowStr = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 19);
+          const nowStr = nowSeoulString();
           localStorage.setItem(STORAGE_KEY + '_refdate', nowStr);
           const refBadge = document.getElementById('refDateBadge');
           if (refBadge) refBadge.textContent = nowStr + ' 기준';
-          document.getElementById('uploadStatusText').textContent = `적용 완료: ${file.name} (${mode === 'overwrite' ? '덮어쓰기' : '병합'} · 총 ${inventoryData.length}대)`;
+
+          const modeLabel = mode === 'overwrite' ? '덮어쓰기' : '병합';
+          const statusTail = partnerCount ? ` + 거래처 ${partnerCount}곳` : (partnerNote ? ` (${partnerNote})` : '');
+          document.getElementById('uploadStatusText').textContent = `적용 완료: ${file.name} (${modeLabel} · 총 ${inventoryData.length}대${statusTail})`;
+          if (partnerCount) {
+            renderPartnerStatus(`거래처 시트(${partnerSheetName}) 자동 반영: ${partnerCount}곳`);
+            showToast(`재고 ${rows.length}건 + 거래처 ${partnerCount}곳 반영!`);
+          } else {
+            showToast(`${rows.length}건 반영 완료!`);
+          }
           refreshAllViews();
-          showToast(`${rows.length}건 반영 완료!`);
         } catch (err) {
           showToast('파일을 읽는 중 오류가 발생했습니다.');
         }
@@ -1190,10 +1508,16 @@
     function resetToSample() {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(STORAGE_KEY + '_refdate');
+      localStorage.removeItem(PARTNERS_STORAGE_KEY);
+      localStorage.removeItem(PARTNERS_META_KEY);
+      partnerMeta = null;
+      partnersData = SAMPLE_PARTNERS.map(p => ({ ...p }));
       const refBadge = document.getElementById('refDateBadge');
       if (refBadge) refBadge.textContent = '2026-12-22 01:01:37 기준';
       inventoryData = buildMerged(SAMPLE_INVENTORY);
       document.getElementById('uploadStatusText').textContent = '내장 샘플 33건으로 복원되었습니다.';
+      populatePartnerManagers();
+      renderPartnerStatus();
       refreshAllViews();
       appendWelcome();
       showToast('샘플 33건 복원 완료');
@@ -1232,8 +1556,8 @@
       toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
     }
 
-    function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
-    function escAttr(s) { return String(s ?? '').replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
+    function esc(s) { return String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
+    function escAttr(s) { return String(s || '').replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
 
     let deferredInstallPrompt = null;
 
