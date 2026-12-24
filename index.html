@@ -905,77 +905,314 @@
       return `${d.모델} ${d.색상} ${d.보유처} ${d.담당} ${d.구분} ${d.주소} ${d.일련번호}`.toLowerCase();
     }
 
-    function parseQuery(raw) {
-      const q = raw.trim();
-      const lower = q.toLowerCase();
-      const colorGroups = detectColorGroupsInQuery(q);
-      const intent = { models: [], colors: colorGroups.map(g => g.key), colorGroups, keywords: [], regions: [], biz: [], managers: [], askSerial: /일련번호|시리얼|sn|s\/n/i.test(q), askCount: /몇\s*대|수량|개수/.test(q), nearGangnam: /강남/.test(q) };
+    // =========================================================
+    // 4-2. 기종(모델) 엄격 매칭 — 모델명 토큰 AND 필터
+    //  · 기종/브랜드/모델번호/용량 토큰은 오직 '모델' 필드에서만 매칭한다.
+    //    (일련번호·보유처·주소·담당자에서 우연히 같아 다른 기종이 섞이는 것을 차단)
+    //  · 여러 모델 토큰이 있으면 모든 토큰이 모델명에서 일치해야 한다(AND).
+    //  · 정확한 일련번호는 '일련번호' 필드 완전 일치로만 조회한다.
+    // =========================================================
+    const KNOWN_MODEL_NUMBERS = new Set(['731', '766', '931', '936', '938', '942', '947', '948', '966']);
 
-      if (q.includes('942')) intent.models.push('sm-s942n');
-      if (q.includes('948')) intent.models.push('sm-s948n');
-      if (q.includes('아이폰 에어') || q.includes('에어') || lower.includes('ipa')) intent.models.push('ipa_');
-      if (q.includes('시연')) intent.models.push('ipad');
+    const MODEL_WORD_ALIASES = [
+      ['promax', ['프로맥스']], ['프로맥스', ['프로맥스']],
+      ['iphone', ['아이폰']], ['아이폰', ['아이폰']],
+      ['아이패드', ['아이패드']], ['ipad', ['아이패드']],
+      ['galaxy', ['갤럭시']], ['갤럭시', ['갤럭시']], ['삼성', ['갤럭시']],
+      ['quantum', ['퀀텀']], ['퀀텀', ['퀀텀']],
+      ['ultra', ['울트라']], ['울트라', ['울트라']],
+      ['buddy', ['버디']], ['버디', ['버디']],
+      ['plus', ['플러스']], ['플러스', ['플러스']],
+      ['fold', ['폴드']], ['폴드', ['폴드']],
+      ['flip', ['플립']], ['플립', ['플립']],
+      ['edge', ['엣지']], ['엣지', ['엣지']],
+      ['wide', ['와이드']], ['와이드', ['와이드']],
+      ['jump', ['점프']], ['점프', ['점프']],
+      ['mini', ['미니']], ['미니', ['미니']],
+      ['air', ['에어']], ['에어', ['에어']],
+      ['pro', ['프로']], ['프로', ['프로']],
+      ['max', ['프로맥스']], ['맥스', ['프로맥스']],
+      ['pixel', ['픽셀']], ['픽셀', ['픽셀']],
+      ['xiaomi', ['샤오미']], ['샤오미', ['샤오미']],
+      ['motorola', ['모토로라']], ['모토로라', ['모토로라']],
+      ['lg', ['LG']], ['엘지', ['LG']],
+      ['ipa', ['ipa', '아이폰', '에어']]
+    ].sort((a, b) => b[0].length - a[0].length);
 
-      ['소매', '도매', '딜러', '본점'].forEach(b => { if (q.includes(b)) intent.biz.push(b); });
-      const managerNames = [...new Set([...partnersData.map(p => p.담당), '윤전환', '안기혁', '정주석', '김성은', '이수곤', '임종우', '진용창'])].filter(Boolean);
-      managerNames.forEach(m => { if (q.includes(m)) intent.managers.push(m); });
-      ['관악구', '관악', '서초구', '서초', '신반포', '양재', '보라매', '서울대', '신도림', '성남', '계산동', '일산', '의정부', '평택', '강원'].forEach(r => {
-        if (q.includes(r)) intent.regions.push(r === '강남' ? '서초' : r);
-      });
-      if (intent.nearGangnam && !intent.regions.includes('서초')) intent.regions.push('서초');
+    const SEARCH_FILLER_WORDS = new Set([
+      '재고', '현황', '목록', '리스트', '조회', '검색', '확인', '정리',
+      '알려줘', '알려주세요', '알려', '찾아줘', '찾아주세요', '보여줘', '보여주세요',
+      '근처', '주변', '있는', '있어', '있나', '있나요', '있음', '어때', '어디',
+      '좀', '제발', '모델', '기종', '폰', '핸드폰', '휴대폰', '단말', '단말기'
+    ]);
 
-      // 색상 그룹으로 인식되지 않은 나머지 단어 중 실제 재고 데이터에 존재하는 단어는 추가 좁히기 조건으로 반영
-      // (예: '폴드 화이트', '구로 검정'의 '폴드'·'구로'는 함께 좁혀 주고, '아이폰'·'근처'처럼 데이터에 없는 수식어는 무시)
-      const invList = Array.isArray(inventoryData) ? inventoryData : [];
-      const consumed = (tok) => {
-        if (findColorGroupForToken(tok)) return true;
-        if (intent.models.some(m => tok.includes(m) || m.includes(tok))) return true;
-        if (intent.biz.includes(tok)) return true;
-        if (intent.managers.some(m => tok.includes(m))) return true;
-        if (intent.regions.some(r => tok.includes(r))) return true;
-        if (q.includes('시연') && tok.includes('시연')) return true;
-        if (intent.nearGangnam && tok.includes('강남')) return true;
-        if (intent.askSerial && /일련번호|시리얼|sn|s\/n/i.test(tok)) return true;
-        if (intent.askCount && /몇|수량|개수|대/.test(tok)) return true;
-        return false;
-      };
-      q.split(/\s+/).filter(Boolean).forEach(tokRaw => {
-        const tok = tokRaw.toLowerCase().replace(/[()\[\]{},.?!~'"`]/g, '');
-        if (tok.length < 2) return;
-        if (consumed(tok)) return;
-        if (invList.some(d => inventoryHay(d).includes(tok))) {
-          if (!intent.keywords.includes(tok)) intent.keywords.push(tok);
+    const QUERY_PARTICLE_SUFFIXES = ['으로', '에서', '부터', '까지', '처럼', '보다', '에게', '한테', '이랑', '정도', '은', '는', '이', '가', '을', '를', '도', '만', '의', '에', '로', '와', '과', '요'];
+
+    function normalizeModelStr(s) {
+      return String(s == null ? '' : s).toLowerCase().normalize('NFKC').replace(/＋/g, '+');
+    }
+
+    // 문자열을 훑어 기종 관련 정규화 토큰을 추출한다.
+    // strict=true 이면 해석할 수 없는 조각이 하나라도 있을 때 null을 반환(일반 검색어로 넘김).
+    function scanModelTokens(input, strict) {
+      const s = normalizeModelStr(input);
+      const out = [];
+      const isSep = (ch) => /[\s_\/\-()\[\]{},.·'"`]/.test(ch);
+      let i = 0;
+      let unknown = false;
+      while (i < s.length) {
+        if (isSep(s[i])) { i++; continue; }
+        const rest = s.slice(i);
+        let matched = false;
+
+        // 1) SM- 모델코드 (예: SM-S942N, SM-F966N)
+        let m = rest.match(/^sm-?([a-z])(\d{3,4})([a-z])?(?![a-z0-9])/);
+        if (m) {
+          const code = `sm-${m[1]}${m[2]}${m[3] || ''}`;
+          out.push('갤럭시', code, `${m[1]}${m[2]}${m[3] || ''}`, `${m[1]}${m[2]}`, m[2]);
+          i += m[0].length; matched = true;
         }
+        // 2) 용량 (1TB, 256GB, 256)
+        if (!matched) {
+          m = rest.match(/^(1tb|1t|1024gb)(?![a-z0-9])/);
+          if (m) { out.push('1tb'); i += m[0].length; matched = true; }
+        }
+        if (!matched) {
+          m = rest.match(/^(128|256|512)(gb|g)?(?![a-z0-9])/);
+          if (m) { out.push(m[1]); i += m[0].length; matched = true; }
+        }
+        // 3) 플러스 기호 (S26+)
+        if (!matched && rest[0] === '+') {
+          out.push('플러스'); i++; matched = true;
+        }
+        // 4) S 시리즈 (S26, S942)
+        if (!matched) {
+          m = rest.match(/^s(\d{2,3})(?![a-z0-9])/);
+          if (m) {
+            if (m[1].length === 3) out.push('갤럭시', `s${m[1]}`, m[1]);
+            else out.push('갤럭시', `s${m[1]}`);
+            i += m[0].length; matched = true;
+          }
+        }
+        // 5) 브랜드·변종 단어 (아이폰, 갤럭시, 울트라, 에어 …)
+        if (!matched) {
+          for (let k = 0; k < MODEL_WORD_ALIASES.length; k++) {
+            const alias = MODEL_WORD_ALIASES[k][0];
+            if (rest.startsWith(alias)) {
+              MODEL_WORD_ALIASES[k][1].forEach(t => out.push(t));
+              i += alias.length; matched = true; break;
+            }
+          }
+        }
+        // 6) 두 자리 세대 숫자 (17, 18 … / 24~27은 S 시리즈로)
+        if (!matched) {
+          m = rest.match(/^(\d{2})(?![a-z0-9])/);
+          if (m) {
+            const n = Number(m[1]);
+            if (n >= 10 && n <= 29) {
+              if (n >= 24 && n <= 27) out.push('갤럭시', `s${m[1]}`);
+              else out.push(m[1]);
+              i += m[0].length; matched = true;
+            }
+          }
+        }
+        // 7) 세 자리 기종번호 (942, 948, 931 …) — 실제 재고 모델에 있는 번호만
+        if (!matched) {
+          m = rest.match(/^(\d{3})(?![a-z0-9])/);
+          if (m) {
+            const num = m[1];
+            const inInventory = Array.isArray(inventoryData) && inventoryData.some(d => {
+              const hits = String(d.모델 || '').match(/\d{3}/g) || [];
+              return hits.indexOf(num) >= 0;
+            });
+            if (KNOWN_MODEL_NUMBERS.has(num) || inInventory) {
+              out.push(num);
+              i += m[0].length; matched = true;
+            }
+          }
+        }
+        // 8) 일반 영문+숫자 모델코드 (A17, F966N …)
+        if (!matched) {
+          m = rest.match(/^[a-z]{1,3}\d{1,5}[a-z]?(?![a-z0-9])/);
+          if (m) { out.push(m[0]); i += m[0].length; matched = true; }
+        }
+        if (!matched) {
+          unknown = true;
+          i++;
+          while (i < s.length && !isSep(s[i])) i++;
+        }
+      }
+      if (strict && unknown) return null;
+      return out;
+    }
+
+    function scanQueryModelToken(tok) {
+      let r = scanModelTokens(tok, true);
+      if (r && r.length) return r;
+      for (let i = 0; i < QUERY_PARTICLE_SUFFIXES.length; i++) {
+        const suf = QUERY_PARTICLE_SUFFIXES[i];
+        if (tok.length > suf.length + 1 && tok.endsWith(suf)) {
+          r = scanModelTokens(tok.slice(0, -suf.length), true);
+          if (r && r.length) return r;
+        }
+      }
+      return null;
+    }
+
+    const MODEL_TOKEN_CACHE = new Map();
+    function getModelTokenSet(modelName) {
+      const key = String(modelName == null ? '' : modelName);
+      if (MODEL_TOKEN_CACHE.has(key)) return MODEL_TOKEN_CACHE.get(key);
+      const tokens = scanModelTokens(key, false) || [];
+      const set = new Set(tokens);
+      MODEL_TOKEN_CACHE.set(key, set);
+      return set;
+    }
+
+    function buildSearchSpec(rawText) {
+      const q = String(rawText == null ? '' : rawText).trim();
+      const lowerQ = q.toLowerCase();
+      const spec = {
+        raw: q,
+        modelTokens: [],
+        modelRawTokens: [],
+        serialTokens: [],
+        colorGroups: [],
+        biz: [],
+        managers: [],
+        regions: [],
+        demo: null,
+        keywords: [],
+        askSerial: /일련번호|시리얼|s\s*\/\s*n/i.test(q),
+        askCount: /몇\s*대|수량|개수/.test(q),
+        nearGangnam: lowerQ.includes('강남')
+      };
+      if (!q) return spec;
+
+      const invList = Array.isArray(inventoryData) ? inventoryData : [];
+      const serialSet = new Set(invList.map(d => String(d.일련번호 || '').trim().toUpperCase()).filter(s => s && s !== '-'));
+      const managerNames = [...new Set([...partnersData.map(p => p.담당), '윤전환', '안기혁', '정주석', '김성은', '이수곤', '임종우', '진용창'])].filter(Boolean);
+
+      ['소매', '도매', '딜러', '본점'].forEach(b => { if (q.includes(b)) spec.biz.push(b); });
+      managerNames.forEach(m => { if (q.includes(m)) spec.managers.push(m); });
+      ['관악구', '관악', '서초구', '서초', '신반포', '양재', '보라매', '서울대', '신도림', '성남', '계산동', '일산', '의정부', '평택', '강원'].forEach(r => {
+        if (q.includes(r)) spec.regions.push(r === '강남' ? '서초' : r);
+      });
+      if (spec.nearGangnam && !spec.regions.includes('서초')) spec.regions.push('서초');
+
+      const pushUnique = (arr, v) => { if (v && !arr.includes(v)) arr.push(v); };
+      const rawTokens = q.split(/\s+/).filter(Boolean);
+
+      rawTokens.forEach(tokRaw => {
+        const cleaned = tokRaw.replace(/^[()\[\]{},.?!~'"`·]+|[()\[\]{},.?!~'"`·]+$/g, '');
+        if (!cleaned) return;
+        const tokLower = cleaned.toLowerCase();
+
+        // 1) 색상 유사어
+        const cg = findColorGroupForToken(cleaned);
+        if (cg) { if (!spec.colorGroups.some(g => g.key === cg.key)) spec.colorGroups.push(cg); return; }
+
+        // 2) 정확한 일련번호 (일련번호 필드 완전 일치)
+        if (serialSet.has(cleaned.toUpperCase())) { pushUnique(spec.serialTokens, cleaned.toUpperCase()); return; }
+
+        // 3) 시연용 / 일반(판매용)
+        if (/시연|데모/.test(tokLower)) { spec.demo = 'Y'; return; }
+        if (tokLower === '일반' || tokLower === '일반용' || tokLower === '판매용') { spec.demo = 'N'; return; }
+
+        // 4) 일련번호 조회 요청어 · 수량 · 필러 · 강남
+        if (/^(일련번호|시리얼|시리얼번호|s\/n|sn)$/i.test(cleaned)) { spec.askSerial = true; return; }
+        if (/^(몇|몇대|수량|개수|대수)$/.test(cleaned)) return;
+        if (SEARCH_FILLER_WORDS.has(tokLower)) return;
+        if (spec.nearGangnam && tokLower.includes('강남')) return;
+
+        // 5) 구분·담당자·지역 토큰
+        if (spec.biz.some(b => tokLower.includes(b))) return;
+        if (spec.managers.some(m => tokLower.includes(m))) return;
+        if (spec.regions.some(r => tokLower.includes(r))) return;
+
+        // 6) 기종(모델) 토큰 — 모델명 필드에서만 매칭
+        const mt = scanQueryModelToken(cleaned);
+        if (mt && mt.length) {
+          mt.forEach(t => pushUnique(spec.modelTokens, t));
+          pushUnique(spec.modelRawTokens, cleaned);
+          return;
+        }
+
+        // 7) 그 외 자유 검색어 (거래처명·주소 등) — hay AND 조건 (미존재 시 0건)
+        if (tokLower.length >= 2) pushUnique(spec.keywords, tokLower);
       });
 
-      return intent;
+      // '프로' + '맥스'로 나뉜 표현은 프로맥스 하나로 정리
+      if (spec.modelTokens.includes('프로') && spec.modelTokens.includes('프로맥스')) {
+        spec.modelTokens = spec.modelTokens.filter(t => t !== '프로');
+      }
+      return spec;
+    }
+
+    function itemMatchesSpec(d, spec) {
+      if (!spec) return true;
+
+      if (spec.serialTokens.length) {
+        const sn = String(d.일련번호 == null ? '' : d.일련번호).trim().toUpperCase();
+        if (!spec.serialTokens.includes(sn)) return false;
+      }
+
+      if (spec.modelTokens.length) {
+        const set = getModelTokenSet(d.모델 != null ? d.모델 : d.모델명);
+        if (!spec.modelTokens.every(t => set.has(t))) return false;
+        // '에어' 단독 검색은 아이폰 에어(IPA)만 — 아이패드 에어(시연용 태블릿)는 '아이패드'를 명시해야 조회
+        if (set.has('아이패드') && spec.modelTokens.includes('에어') && !spec.modelTokens.includes('아이패드')) return false;
+        // 아이폰 세대 검색(예: '아이폰 17')은 변종(프로·프로맥스·에어·미니·플러스)을 명시하지 않으면 기본 모델만
+        const APPLE_VARIANTS = ['프로', '프로맥스', '에어', '미니', '플러스'];
+        if (set.has('아이폰') && spec.modelTokens.some(t => /^\d{2}$/.test(t))) {
+          const modelVariant = APPLE_VARIANTS.find(v => set.has(v));
+          const queryHasVariant = APPLE_VARIANTS.some(v => spec.modelTokens.includes(v));
+          if (modelVariant && !queryHasVariant) return false;
+        }
+      }
+
+      if (spec.colorGroups.length && !spec.colorGroups.some(g => itemMatchesColorGroup(d, g))) return false;
+      if (spec.biz.length && !spec.biz.includes(d.구분)) return false;
+      if (spec.managers.length && !spec.managers.includes(d.담당)) return false;
+      if (spec.regions.length && !spec.regions.some(r => `${d.보유처} ${d.주소}`.includes(r))) return false;
+      if (spec.demo === 'Y' && d.시연용 !== 'Y') return false;
+      if (spec.demo === 'N' && d.시연용 === 'Y') return false;
+      if (spec.keywords.length) {
+        const hay = inventoryHay(d);
+        if (!spec.keywords.every(k => hay.includes(k))) return false;
+      }
+      return true;
+    }
+
+    function parseQuery(raw) {
+      return buildSearchSpec(raw);
+    }
+
+    function buildModelConditionLabel(spec, res) {
+      if (res && res.length) {
+        const models = [...new Set(res.map(d => String(d.모델 || '').trim()).filter(Boolean))];
+        if (models.length) return models.length <= 6 ? models.join(', ') : `${models.slice(0, 6).join(', ')} 외 ${models.length - 6}개`;
+      }
+      if (spec && spec.modelRawTokens && spec.modelRawTokens.length) return spec.modelRawTokens.join(' ');
+      if (spec && spec.serialTokens && spec.serialTokens.length) return `S/N ${spec.serialTokens.join(', ')}`;
+      return '';
+    }
+
+    function zeroResultMessage(spec, colorLabel) {
+      if (spec && spec.modelTokens && spec.modelTokens.length) return '해당 기종 재고가 0대입니다.';
+      if (spec && spec.serialTokens && spec.serialTokens.length) return '해당 일련번호의 재고를 찾지 못했습니다.';
+      if (colorLabel) return `${colorLabel} 조건에 맞는 재고를 찾지 못했습니다.`;
+      return '조건에 맞는 재고를 찾지 못했습니다.';
     }
 
     function handleQuery(text) {
       appendUser(text);
-      const intent = parseQuery(text);
+      const spec = parseQuery(text);
       const retailFirst = document.getElementById('chatRetailFirst').checked;
 
       const pMap = partnerMapByName();
       const enriched = inventoryData.map(d => itemWithPartner(d, pMap));
-      let res = enriched.filter(d => {
-        const ml = d.모델.toLowerCase();
-        if (intent.models.length && !intent.models.some(m => ml.includes(m))) return false;
-        if (intent.colorGroups.length && !intent.colorGroups.some(g => itemMatchesColorGroup(d, g))) return false;
-        if (intent.biz.length && !intent.biz.includes(d.구분)) return false;
-        if (intent.managers.length && !intent.managers.includes(d.담당)) return false;
-        if (intent.regions.length && !intent.regions.some(r => `${d.보유처} ${d.주소}`.includes(r))) return false;
-        if (intent.keywords.length) {
-          const hay = inventoryHay(d);
-          if (!intent.keywords.every(k => hay.includes(k))) return false;
-        }
-        return true;
-      });
-
-      if (!intent.models.length && !intent.colors.length && !intent.biz.length && !intent.managers.length && !intent.regions.length && !intent.keywords.length) {
-        const tokens = text.toLowerCase().split(/\s+/).filter(Boolean);
-        res = enriched.filter(d => tokens.every(t => inventoryHay(d).includes(t)));
-      }
+      let res = enriched.filter(d => itemMatchesSpec(d, spec));
 
       res.sort((a, b) => {
         if (retailFirst) {
@@ -986,11 +1223,19 @@
         return b.보유기간 - a.보유기간;
       });
 
-      const colorLabel = intent.colorGroups.length ? intent.colorGroups.map(g => g.label).join(' / ') : '';
+      const colorLabel = spec.colorGroups.length ? spec.colorGroups.map(g => g.label).join(' / ') : '';
+      const showModelCondition = spec.modelTokens.length > 0 || spec.serialTokens.length > 0;
+      const modelCondition = showModelCondition ? buildModelConditionLabel(spec, res) : '';
 
       if (!res.length) {
-        const msg = colorLabel ? `${colorLabel} 조건에 맞는 재고를 찾지 못했습니다.` : '조건에 맞는 재고를 찾지 못했습니다.';
-        appendBot(`<p class="text-sm text-slate-600 dark:text-slate-300">${esc(msg)}</p>`);
+        const msg = zeroResultMessage(spec, colorLabel);
+        appendBot(`
+          <div class="space-y-1.5">
+            <p class="text-sm font-bold text-slate-700 dark:text-slate-200">${esc(msg)}</p>
+            ${modelCondition ? `<div class="text-[11px] font-semibold text-brand-blue dark:text-sky-400">📱 기종 조건: ${esc(modelCondition)}</div>` : ''}
+            ${colorLabel ? `<div class="text-[11px] font-semibold text-brand-blue dark:text-sky-400">🎨 색상 조건: ${esc(colorLabel)}</div>` : ''}
+          </div>
+        `);
         speakText(msg);
         return;
       }
@@ -1003,8 +1248,9 @@
       });
       const stores = [...map.values()];
       const firstStore = stores[0].보유처.replace(/\(.*?\)/g, '');
-      const spoken = colorLabel
-        ? `${colorLabel} 조건으로 ${firstStore} 등 ${stores.length}곳에 총 ${res.length}대가 있습니다.`
+      const conditionLabel = [modelCondition ? `${modelCondition} 기종` : '', colorLabel].filter(Boolean).join(', ');
+      const spoken = conditionLabel
+        ? `${conditionLabel} 조건으로 ${firstStore} 등 ${stores.length}곳에 총 ${res.length}대가 있습니다.`
         : `${firstStore} 등 ${stores.length}곳에 총 ${res.length}대가 있습니다.`;
       speakText(spoken);
 
@@ -1024,7 +1270,7 @@
           <div class="flex flex-wrap gap-1">
             ${s.items.map(i => `
               <button onclick="copyText('${escAttr(i.일련번호)}', 'S/N 복사됨')"
-                class="px-2 py-0.5 rounded-lg text-[10px] font-mono ${intent.askSerial ? 'bg-amber-100 text-amber-900 font-bold border border-amber-300' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
+                class="px-2 py-0.5 rounded-lg text-[10px] font-mono ${spec.askSerial ? 'bg-amber-100 text-amber-900 font-bold border border-amber-300' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
                 ${esc(i.모델)} · ${esc(i.색상)} · ${esc(i.일련번호)}
               </button>
             `).join('')}
@@ -1038,6 +1284,7 @@
             <span class="text-xs font-extrabold text-brand-navy dark:text-white">검색 결과: 총 ${res.length}대 (${stores.length}곳)</span>
             <button onclick="speakText('${escAttr(spoken)}')" class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 font-semibold">🔊 듣기</button>
           </div>
+          ${modelCondition ? `<div class="text-[11px] font-semibold text-brand-navy dark:text-sky-300">📱 기종 조건: ${esc(modelCondition)}</div>` : ''}
           ${colorLabel ? `<div class="text-[11px] font-semibold text-brand-blue dark:text-sky-400">🎨 색상 조건: ${esc(colorLabel)}</div>` : ''}
           ${cards}
         </div>
@@ -1186,35 +1433,12 @@
     }
 
     function applyInventoryFilters() {
-      const raw = document.getElementById('invSearchInput').value.toLowerCase().trim();
+      const raw = document.getElementById('invSearchInput').value.trim();
       const retailFirst = document.getElementById('invRetailFirst').checked;
-      const tokens = raw.split(/\s+/).filter(Boolean).map(t => {
-        if (t === '942') return 'sm-s942n';
-        if (t === '948') return 'sm-s948n';
-        if (t === '에어') return 'ipa_';
-        return t;
-      }).filter(t => t !== '아이폰');
-
-      // 색상 유사어 토큰(검정·까망·블랙·흰색·하양·화이트 등)은 색상 그룹 필터로, 나머지는 기존 텍스트 검색으로 처리
-      const colorFilters = [];
-      const textTokens = [];
-      tokens.forEach(t => {
-        const g = findColorGroupForToken(t);
-        if (g) {
-          if (!colorFilters.some(x => x.key === g.key)) colorFilters.push(g);
-        } else {
-          textTokens.push(t);
-        }
-      });
+      const spec = parseQuery(raw);
 
       const pMap = partnerMapByName();
-      let list = inventoryData.map(d => itemWithPartner(d, pMap)).filter(d => {
-        if (!tokens.length) return true;
-        const hay = inventoryHay(d);
-        if (!textTokens.every(t => hay.includes(t))) return false;
-        if (colorFilters.length && !colorFilters.some(g => itemMatchesColorGroup(d, g))) return false;
-        return true;
-      });
+      let list = inventoryData.map(d => itemWithPartner(d, pMap)).filter(d => itemMatchesSpec(d, spec));
 
       list.sort((a, b) => {
         if (retailFirst) {
@@ -1230,7 +1454,15 @@
 
       const box = document.getElementById('invResultsContainer');
       if (!list.length) {
-        box.innerHTML = `<div class="bg-white dark:bg-slate-900 rounded-2xl p-10 text-center text-sm text-slate-400 border border-slate-200 dark:border-slate-800">검색 결과가 없습니다.</div>`;
+        const colorLabel = spec.colorGroups.length ? spec.colorGroups.map(g => g.label).join(' / ') : '';
+        const showModelCondition = spec.modelTokens.length > 0 || spec.serialTokens.length > 0;
+        const modelCondition = showModelCondition ? buildModelConditionLabel(spec, list) : '';
+        const msg = zeroResultMessage(spec, colorLabel);
+        box.innerHTML = `<div class="bg-white dark:bg-slate-900 rounded-2xl p-10 text-center border border-slate-200 dark:border-slate-800 space-y-1.5">
+          <div class="text-sm font-bold text-slate-600 dark:text-slate-300">${esc(msg)}</div>
+          ${modelCondition ? `<div class="text-xs font-semibold text-brand-blue dark:text-sky-400">📱 기종 조건: ${esc(modelCondition)}</div>` : ''}
+          ${colorLabel ? `<div class="text-xs font-semibold text-brand-blue dark:text-sky-400">🎨 색상 조건: ${esc(colorLabel)}</div>` : ''}
+        </div>`;
         return;
       }
 
