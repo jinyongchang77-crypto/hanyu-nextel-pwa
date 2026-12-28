@@ -390,6 +390,38 @@
 
     <!-- ④ [엑셀/설정] 탭 -->
     <section id="tab-settings" class="hidden tab-enter space-y-4">
+      <!-- 데이터 보존 상태 (이중 저장 + 영구 저장) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-soft space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">💾 데이터 보존 상태</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">재고·거래처 데이터는 이 기기의 localStorage와 IndexedDB에 이중 저장되어, 앱을 다시 열어도 그대로 유지됩니다. 새 엑셀을 업로드하면 기존 데이터를 덮어씁니다.</p>
+          </div>
+          <button onclick="requestPersistentStorage(false)" class="self-start px-3 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition shrink-0">영구 저장 권한 요청</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 px-3 py-2.5">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">저장 방식</div>
+            <div id="storageModeText" class="mt-0.5 font-bold text-slate-900 dark:text-white">확인 중…</div>
+          </div>
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 px-3 py-2.5">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">영구 저장 (브라우저 자동 삭제 방지)</div>
+            <div id="storagePersistText" class="mt-0.5 font-bold text-slate-900 dark:text-white">확인 중…</div>
+          </div>
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 px-3 py-2.5">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">재고 데이터</div>
+            <div id="storageInvText" class="mt-0.5 font-bold text-slate-900 dark:text-white">-</div>
+          </div>
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 px-3 py-2.5">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">거래처 데이터</div>
+            <div id="storagePartnerText" class="mt-0.5 font-bold text-slate-900 dark:text-white">-</div>
+          </div>
+        </div>
+
+        <div id="storageWarningText" class="hidden rounded-xl px-3 py-2.5 text-xs font-semibold bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200"></div>
+      </div>
+
       <!-- 업로드 모드 선택 -->
       <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-soft space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -422,7 +454,7 @@
           <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelSelect(event)" />
         </label>
         <div id="uploadStatusText" class="text-xs text-slate-500 dark:text-slate-400"></div>
-        <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">🔒 공개 페이지 보안을 위해 샘플 데이터의 연락처·상세 주소는 비워 두었습니다(지역명만 표시). 엑셀/CSV 업로드 시 입력한 연락처·주소는 이 기기 브라우저(localStorage)에만 저장되며 서버로 전송되지 않습니다.</p>
+        <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">🔒 공개 페이지 보안을 위해 샘플 데이터의 연락처·상세 주소는 비워 두었습니다(지역명만 표시). 엑셀/CSV 업로드 시 입력한 연락처·주소는 이 기기 브라우저(localStorage + IndexedDB 이중 저장)에만 저장되며 서버로 전송되지 않습니다.</p>
       </div>
 
       <!-- 거래처(연락처·주소) 엑셀/CSV 업로드 카드 -->
@@ -470,7 +502,7 @@
           연락처: 연락처·전화·전화번호·휴대폰 / 주소: 주소·상세주소·도로명주소·위치.<br />
           · <strong>병합 업데이트</strong>는 거래처명 기준으로 기존 항목을 갱신하고 새 거래처를 추가하며, 빈 칸은 기존 값을 유지합니다. <strong>덮어쓰기</strong>는 파일 내용으로 거래처 목록을 통째로 교체합니다.<br />
           · 재고 엑셀에 <strong>거래처</strong> 또는 <strong>매장</strong> 이름이 든 시트가 함께 있으면 거래처도 자동으로 함께 반영(병합)됩니다.<br />
-          · 업로드한 연락처·주소는 이 기기 브라우저(localStorage)에만 저장되며 서버로 전송되지 않습니다.
+          · 업로드한 연락처·주소는 이 기기 브라우저(localStorage + IndexedDB 이중 저장)에만 저장되며 서버로 전송되지 않습니다.
         </p>
       </div>
 
@@ -486,10 +518,10 @@
 
         <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-soft flex flex-col justify-between gap-3">
           <div>
-            <h3 class="text-sm font-bold text-slate-900 dark:text-white">🔄 샘플 데이터 초기화</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">내장된 33건(SM-S942N, 아이폰 에어, 시연용, SM-S948N) 기준 데이터로 복원합니다.</p>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">🔄 샘플 데이터 초기화 (재고만)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">재고만 내장된 33건(SM-S942N, 아이폰 에어, 시연용, SM-S948N) 기준 데이터로 복원합니다. 업로드해 둔 거래처 데이터는 그대로 보존됩니다.</p>
           </div>
-          <button onclick="resetToSample()" class="w-full py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition">샘플 33건으로 초기화</button>
+          <button onclick="resetToSample()" class="w-full py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition">샘플 33건으로 초기화 (재고만)</button>
         </div>
       </div>
     </section>
@@ -544,7 +576,7 @@
   </div>
 
   <!-- 토스트 메시지 -->
-  <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900/95 dark:bg-white/95 text-white dark:text-slate-900 text-xs font-bold shadow-xl whitespace-nowrap"></div>
+  <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-slate-900/95 dark:bg-white/95 text-white dark:text-slate-900 text-xs font-bold shadow-xl max-w-[92vw] text-center leading-snug"></div>
 
   <script>
     // =========================================================
@@ -627,6 +659,8 @@
     ];
 
     let inventoryData = [];
+    let inventoryRefDate = '';
+    let inventoryIsSample = true;
     let partnersData = [];
     let partnerMeta = null;
     let partnerBizFilter = '전체';
@@ -638,11 +672,304 @@
     let donutChart = null;
 
     // =========================================================
+    // 1-1. 이중 저장 계층 (localStorage + IndexedDB)
+    //  · localStorage: 즉시 1차 렌더 (기존 키 이름 그대로 유지해 기존 저장 데이터와 호환)
+    //  · IndexedDB(hanyu_nextel_db / kv): 백업 + localStorage가 비었을 때 자동 복원
+    //  · 어느 한쪽에라도 유효한 사용자 데이터가 있으면 샘플로 덮어쓰지 않는다.
+    // =========================================================
+    const IDB_NAME = 'hanyu_nextel_db';
+    const IDB_STORE = 'kv';
+    const IDB_VERSION = 1;
+    const DEFAULT_REF_DATE_TEXT = '2026-12-22 01:01:37 기준';
+
+    const storageState = {
+      localAvailable: true,
+      indexedDbAvailable: null, // null=확인 중, true/false
+      persistent: 'unknown',    // 'granted' | 'denied' | 'unsupported' | 'unknown'
+      lastSave: { inventory: null, partners: null }
+    };
+
+    const idbStore = {
+      _dbPromise: null,
+      _mem: null, // 테스트용 메모리 저장소(Map). null이면 실제 IndexedDB 사용
+      supported() {
+        if (this._mem) return true;
+        return typeof indexedDB !== 'undefined';
+      },
+      open() {
+        if (this._mem) return Promise.resolve(null);
+        if (!this.supported()) return Promise.reject(new Error('IndexedDB를 지원하지 않습니다.'));
+        if (this._dbPromise) return this._dbPromise;
+        this._dbPromise = new Promise((resolve, reject) => {
+          let req;
+          try { req = indexedDB.open(IDB_NAME, IDB_VERSION); }
+          catch (e) { reject(e); return; }
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+          };
+          req.onsuccess = () => {
+            const db = req.result;
+            db.onversionchange = () => { try { db.close(); } catch (e) {} };
+            resolve(db);
+          };
+          req.onerror = () => reject(req.error || new Error('IndexedDB 열기 실패'));
+          req.onblocked = () => reject(new Error('IndexedDB가 다른 탭에서 사용 중입니다.'));
+        }).catch((err) => { this._dbPromise = null; throw err; });
+        return this._dbPromise;
+      },
+      async get(key) {
+        if (this._mem) return this._mem.has(key) ? this._mem.get(key) : null;
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          try {
+            const tx = db.transaction(IDB_STORE, 'readonly');
+            const req = tx.objectStore(IDB_STORE).get(key);
+            req.onsuccess = () => resolve(req.result === undefined || req.result === null ? null : req.result);
+            req.onerror = () => reject(req.error || new Error('IndexedDB 읽기 실패'));
+          } catch (e) { reject(e); }
+        });
+      },
+      async set(key, value) {
+        if (this._mem) { this._mem.set(key, value); return true; }
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          try {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).put(value, key);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error || new Error('IndexedDB 쓰기 실패'));
+            tx.onabort = () => reject(tx.error || new Error('IndexedDB 쓰기 중단'));
+          } catch (e) { reject(e); }
+        });
+      },
+      async del(key) {
+        if (this._mem) { this._mem.delete(key); return true; }
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          try {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).delete(key);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error || new Error('IndexedDB 삭제 실패'));
+            tx.onabort = () => reject(tx.error || new Error('IndexedDB 삭제 중단'));
+          } catch (e) { reject(e); }
+        });
+      }
+    };
+
+    function localRead(key) {
+      try { return localStorage.getItem(key); } catch (e) { return null; }
+    }
+
+    function localWrite(key, value) {
+      try { localStorage.setItem(key, value); return { ok: true }; }
+      catch (e) { return { ok: false, error: e }; }
+    }
+
+    function localRemove(key) {
+      try { localStorage.removeItem(key); return true; } catch (e) { return false; }
+    }
+
+    function parseJsonArray(raw) {
+      if (!raw) return null;
+      try {
+        const v = JSON.parse(raw);
+        return Array.isArray(v) && v.length ? v : null;
+      } catch (e) { return null; }
+    }
+
+    function parseJsonObject(raw) {
+      if (!raw) return null;
+      try {
+        const v = JSON.parse(raw);
+        return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+      } catch (e) { return null; }
+    }
+
+    function probeLocalStorage() {
+      try {
+        const k = '__hanyu_nextel_probe__';
+        localStorage.setItem(k, '1');
+        localStorage.removeItem(k);
+        return true;
+      } catch (e) { return false; }
+    }
+
+    // pairs: [[key, stringValue], ...] → { local, idb } 각각 성공 여부
+    async function dualWrite(pairs) {
+      let localOk = true;
+      pairs.forEach(([key, value]) => {
+        const r = localWrite(key, value);
+        if (!r.ok) localOk = false;
+      });
+      let idbOk = false;
+      if (idbStore.supported()) {
+        idbOk = true;
+        for (const [key, value] of pairs) {
+          try { await idbStore.set(key, value); }
+          catch (e) { idbOk = false; }
+        }
+      }
+      if (localOk) storageState.localAvailable = true;
+      if (idbOk) storageState.indexedDbAvailable = true;
+      return { local: localOk, idb: idbOk };
+    }
+
+    async function dualRemove(keys) {
+      let localOk = true;
+      keys.forEach(key => { if (!localRemove(key)) localOk = false; });
+      let idbOk = false;
+      if (idbStore.supported()) {
+        idbOk = true;
+        for (const key of keys) {
+          try { await idbStore.del(key); }
+          catch (e) { idbOk = false; }
+        }
+      }
+      return { local: localOk, idb: idbOk };
+    }
+
+    function describeSaveResult(res) {
+      if (res.local && res.idb) {
+        return {
+          level: 'ok',
+          status: 'localStorage + IndexedDB 이중 저장',
+          toast: '✅ 이중 저장 완료 (localStorage + IndexedDB)'
+        };
+      }
+      if (!res.local && res.idb) {
+        return {
+          level: 'warn',
+          status: 'IndexedDB에 안전하게 저장됨 (localStorage 저장 실패 — 용량 부족/차단)',
+          toast: '⚠️ localStorage 저장 실패 · IndexedDB에 안전하게 저장됨'
+        };
+      }
+      if (res.local && !res.idb) {
+        const why = idbStore.supported() ? 'IndexedDB 백업 실패' : 'IndexedDB 미지원 브라우저';
+        return {
+          level: 'warn',
+          status: `localStorage에만 저장됨 (${why})`,
+          toast: `⚠️ localStorage에만 저장됨 · ${why}`
+        };
+      }
+      return {
+        level: 'danger',
+        status: '⚠️ 브라우저 저장 공간이 부족하거나 차단되어 임시 메모리에서만 보입니다. 앱을 다시 열면 초기화될 수 있습니다.',
+        toast: '⚠️ 저장 실패! 임시 메모리에서만 보입니다. 앱을 다시 열면 초기화될 수 있습니다.'
+      };
+    }
+
+    function updateRefDateBadge(refDate) {
+      const badge = document.getElementById('refDateBadge');
+      if (!badge) return;
+      badge.textContent = refDate ? `${refDate} 기준` : DEFAULT_REF_DATE_TEXT;
+    }
+
+    async function requestPersistentStorage(silent) {
+      try {
+        if (typeof navigator === 'undefined' || !navigator.storage || typeof navigator.storage.persist !== 'function') {
+          storageState.persistent = 'unsupported';
+          updateStorageStatusPanel();
+          return 'unsupported';
+        }
+        let already = false;
+        if (typeof navigator.storage.persisted === 'function') {
+          try { already = await navigator.storage.persisted(); } catch (e) { already = false; }
+        }
+        if (already) {
+          storageState.persistent = 'granted';
+          updateStorageStatusPanel();
+          return 'granted';
+        }
+        const granted = await navigator.storage.persist();
+        storageState.persistent = granted ? 'granted' : 'denied';
+        updateStorageStatusPanel();
+        if (!silent) showToast(granted ? '영구 저장 승인됨 ✅' : '영구 저장이 일반 모드로 설정되었습니다.', 3000);
+        return storageState.persistent;
+      } catch (e) {
+        storageState.persistent = 'unsupported';
+        updateStorageStatusPanel();
+        return 'unsupported';
+      }
+    }
+
+    function updateStorageStatusPanel() {
+      const modeEl = document.getElementById('storageModeText');
+      if (!modeEl) return;
+
+      // 저장 방식
+      if (storageState.localAvailable && storageState.indexedDbAvailable === true) {
+        modeEl.textContent = 'localStorage + IndexedDB 이중 저장';
+      } else if (storageState.localAvailable && storageState.indexedDbAvailable === null) {
+        modeEl.textContent = 'localStorage + IndexedDB 이중 저장 (IndexedDB 확인 중…)';
+      } else if (storageState.localAvailable && storageState.indexedDbAvailable === false) {
+        modeEl.textContent = '⚠️ localStorage 단독 저장 (IndexedDB 사용 불가)';
+      } else if (!storageState.localAvailable && storageState.indexedDbAvailable === true) {
+        modeEl.textContent = '⚠️ localStorage 차단됨 · IndexedDB 단독 저장';
+      } else if (!storageState.localAvailable && storageState.indexedDbAvailable === false) {
+        modeEl.textContent = '⚠️ 브라우저 저장 차단됨 · 임시 메모리에서만 유지';
+      } else {
+        modeEl.textContent = '확인 중…';
+      }
+
+      // 영구 저장 권한
+      const persistEl = document.getElementById('storagePersistText');
+      if (persistEl) {
+        const pm = {
+          granted: '승인됨 (브라우저가 임의로 지우지 않음)',
+          denied: '일반 모드 (저장 공간 부족 시 브라우저가 정리할 수 있음)',
+          unsupported: '미지원 (홈 화면에 설치하면 보존에 유리)',
+          unknown: '확인 중…'
+        };
+        persistEl.textContent = pm[storageState.persistent] || pm.unknown;
+      }
+
+      // 재고 데이터
+      const invEl = document.getElementById('storageInvText');
+      if (invEl) {
+        invEl.textContent = inventoryIsSample
+          ? `${inventoryData.length}대 · 내장 샘플 (업로드 전)`
+          : `${inventoryData.length}대 · 기준 ${inventoryRefDate || '시각 미상'}`;
+      }
+
+      // 거래처 데이터
+      const partnerEl = document.getElementById('storagePartnerText');
+      if (partnerEl) {
+        partnerEl.textContent = partnerMeta
+          ? `${partnersData.length}곳 · 사용자 업로드${partnerMeta.source ? ' (' + partnerMeta.source + ')' : ''} · 마지막 ${partnerMeta.updatedAt || '시각 미상'}`
+          : `${partnersData.length}곳 · 내장 기본`;
+      }
+
+      // 저장 실패 경고
+      const warnEl = document.getElementById('storageWarningText');
+      if (warnEl) {
+        const warns = [];
+        if (!storageState.localAvailable) warns.push('localStorage에 접근할 수 없습니다(차단/용량).');
+        ['inventory', 'partners'].forEach(k => {
+          const ls = storageState.lastSave[k];
+          if (!ls) return;
+          const label = k === 'inventory' ? '재고' : '거래처';
+          if (!ls.local && !ls.idb) warns.push(`${label} 저장 실패: 브라우저 저장 공간이 부족하거나 차단되어 임시 메모리에서만 보입니다. 앱을 다시 열면 초기화될 수 있습니다.`);
+          else if (!ls.local && ls.idb) warns.push(`${label}: localStorage 저장 실패, IndexedDB에 안전하게 저장됨.`);
+          else if (ls.local && !ls.idb) warns.push(`${label}: localStorage에만 저장됨(IndexedDB 백업 실패).`);
+        });
+        if (warns.length) {
+          warnEl.textContent = '⚠️ ' + warns.join(' ');
+          warnEl.classList.remove('hidden');
+        } else {
+          warnEl.textContent = '';
+          warnEl.classList.add('hidden');
+        }
+      }
+    }
+
+    // =========================================================
     // 2. 초기화 & 테마
     // =========================================================
     function init() {
       // 다크모드 복원
-      if (localStorage.getItem('hanyu_theme') === 'dark') {
+      if (localRead('hanyu_theme') === 'dark') {
         document.documentElement.classList.add('dark');
         document.getElementById('themeIcon').textContent = '☀️';
       }
@@ -652,15 +979,24 @@
         document.getElementById('fileProtoBanner').classList.remove('hidden');
       }
 
-      // 거래처 데이터(기기 localStorage) 복원 — 없으면 개인정보 제거된 샘플 사용
+      storageState.localAvailable = probeLocalStorage();
+
+      // 1차 복원: localStorage (즉시 렌더) — 없으면 개인정보 제거된 샘플 사용
       try {
-        const savedPartners = localStorage.getItem(PARTNERS_STORAGE_KEY);
-        const parsedPartners = savedPartners ? JSON.parse(savedPartners) : null;
-        partnersData = Array.isArray(parsedPartners) && parsedPartners.length
-          ? parsedPartners.map(normalizePartner).filter(p => p.거래처명)
-          : SAMPLE_PARTNERS.map(p => ({ ...p }));
-        const metaRaw = localStorage.getItem(PARTNERS_META_KEY);
-        partnerMeta = metaRaw ? JSON.parse(metaRaw) : null;
+        const parsedPartners = parseJsonArray(localRead(PARTNERS_STORAGE_KEY));
+        if (parsedPartners) {
+          const mapped = parsedPartners.map(normalizePartner).filter(p => p.거래처명);
+          if (mapped.length) {
+            partnersData = mapped;
+            partnerMeta = parseJsonObject(localRead(PARTNERS_META_KEY)) || { updatedAt: '', source: '이전 저장 데이터' };
+          } else {
+            partnersData = SAMPLE_PARTNERS.map(p => ({ ...p }));
+            partnerMeta = null;
+          }
+        } else {
+          partnersData = SAMPLE_PARTNERS.map(p => ({ ...p }));
+          partnerMeta = null;
+        }
       } catch (e) {
         partnersData = SAMPLE_PARTNERS.map(p => ({ ...p }));
         partnerMeta = null;
@@ -669,15 +1005,20 @@
 
       // 데이터 및 기준 시각 로드 (저장된 재고도 최신 거래처 정보로 재매핑)
       try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        inventoryData = saved ? buildMerged(JSON.parse(saved), true) : buildMerged(SAMPLE_INVENTORY);
-        const savedRef = localStorage.getItem(STORAGE_KEY + "_refdate");
-        if (savedRef) {
-          const badge = document.getElementById("refDateBadge");
-          if (badge) badge.textContent = savedRef + " 기준";
+        const savedRows = parseJsonArray(localRead(STORAGE_KEY));
+        if (savedRows) {
+          inventoryData = buildMerged(savedRows, true);
+          inventoryIsSample = false;
+        } else {
+          inventoryData = buildMerged(SAMPLE_INVENTORY);
+          inventoryIsSample = true;
         }
+        inventoryRefDate = localRead(STORAGE_KEY + '_refdate') || '';
+        updateRefDateBadge(inventoryRefDate);
       } catch (e) {
         inventoryData = buildMerged(SAMPLE_INVENTORY);
+        inventoryIsSample = true;
+        inventoryRefDate = '';
       }
 
       setupDropZone();
@@ -685,8 +1026,128 @@
       populatePartnerManagers();
       renderPartnerStatus();
       refreshAllViews();
+      updateStorageStatusPanel();
       switchTab('chat');
       appendWelcome();
+
+      // 비동기: 영구 저장 요청 + IndexedDB와 정합(자동 복원/자동 백업)
+      requestPersistentStorage(true);
+      reconcileWithIndexedDb().catch(() => {
+        storageState.indexedDbAvailable = false;
+        updateStorageStatusPanel();
+      });
+    }
+
+    // 앱 시작 시 localStorage와 IndexedDB를 대조해 복원·백업한다.
+    //  · localStorage 비음 + IDB 있음 → IDB에서 자동 복원 + localStorage 재기록 + 화면 갱신
+    //  · localStorage 있음 + IDB 비음 → IDB로 자동 백업 (기존 사용자 데이터 마이그레이션)
+    //  · 둘 다 있음 → 더 최신 타임스탬프(refdate / meta.updatedAt) 쪽 채택 후 동기화
+    async function reconcileWithIndexedDb() {
+      if (!idbStore.supported()) {
+        storageState.indexedDbAvailable = false;
+        updateStorageStatusPanel();
+        return;
+      }
+      let idbInvRaw, idbRefRaw, idbPartnersRaw, idbMetaRaw;
+      try {
+        idbInvRaw = await idbStore.get(STORAGE_KEY);
+        idbRefRaw = await idbStore.get(STORAGE_KEY + '_refdate');
+        idbPartnersRaw = await idbStore.get(PARTNERS_STORAGE_KEY);
+        idbMetaRaw = await idbStore.get(PARTNERS_META_KEY);
+      } catch (e) {
+        storageState.indexedDbAvailable = false;
+        updateStorageStatusPanel();
+        return;
+      }
+      storageState.indexedDbAvailable = true;
+
+      let partnersChanged = false;
+      let inventoryChanged = false;
+
+      // ---------- 거래처 ----------
+      const localPartnersRaw = localRead(PARTNERS_STORAGE_KEY);
+      const localMetaRaw = localRead(PARTNERS_META_KEY);
+      const localPartners = parseJsonArray(localPartnersRaw);
+      const idbPartners = parseJsonArray(idbPartnersRaw);
+      const localMeta = parseJsonObject(localMetaRaw);
+      const idbMeta = parseJsonObject(idbMetaRaw);
+      const localPTs = (localMeta && localMeta.updatedAt) || '';
+      const idbPTs = (idbMeta && idbMeta.updatedAt) || '';
+
+      if (idbPartners) {
+        const adoptIdb = !localPartners || (idbPTs && (!localPTs || idbPTs > localPTs));
+        if (adoptIdb) {
+          const next = idbPartners.map(normalizePartner).filter(p => p.거래처명);
+          if (next.length) {
+            partnersData = next;
+            partnerMeta = idbMeta || { updatedAt: '', source: 'IndexedDB 백업' };
+            // localStorage에도 재기록
+            localWrite(PARTNERS_STORAGE_KEY, JSON.stringify(idbPartners));
+            if (idbMeta) localWrite(PARTNERS_META_KEY, JSON.stringify(idbMeta));
+            partnersChanged = true;
+          }
+        } else {
+          // localStorage가 최신(또는 동일) → IndexedDB로 백업 동기화
+          const lRaw = localPartnersRaw || JSON.stringify(localPartners);
+          if (lRaw !== idbPartnersRaw) {
+            try { await idbStore.set(PARTNERS_STORAGE_KEY, lRaw); } catch (e) {}
+          }
+          if (localMetaRaw && localMetaRaw !== idbMetaRaw) {
+            try { await idbStore.set(PARTNERS_META_KEY, localMetaRaw); } catch (e) {}
+          }
+        }
+      } else if (localPartners) {
+        // 기존 사용자 데이터 마이그레이션: localStorage → IndexedDB 자동 백업
+        try {
+          await idbStore.set(PARTNERS_STORAGE_KEY, localPartnersRaw || JSON.stringify(localPartners));
+          if (localMetaRaw) await idbStore.set(PARTNERS_META_KEY, localMetaRaw);
+        } catch (e) {}
+      }
+
+      // ---------- 재고 ----------
+      const localInvRaw = localRead(STORAGE_KEY);
+      const localRefTs = localRead(STORAGE_KEY + '_refdate') || '';
+      const localInv = parseJsonArray(localInvRaw);
+      const idbInv = parseJsonArray(idbInvRaw);
+      const idbRefTs = idbRefRaw || '';
+
+      if (idbInv) {
+        const adoptIdb = !localInv || (idbRefTs && (!localRefTs || idbRefTs > localRefTs));
+        if (adoptIdb) {
+          inventoryData = buildMerged(idbInv, true);
+          inventoryIsSample = false;
+          inventoryRefDate = idbRefTs || '';
+          localWrite(STORAGE_KEY, JSON.stringify(idbInv));
+          if (idbRefTs) localWrite(STORAGE_KEY + '_refdate', idbRefTs);
+          else localRemove(STORAGE_KEY + '_refdate');
+          inventoryChanged = true;
+        } else {
+          const lRaw = localInvRaw || JSON.stringify(localInv);
+          if (lRaw !== idbInvRaw) {
+            try { await idbStore.set(STORAGE_KEY, lRaw); } catch (e) {}
+          }
+          if (localRefTs && localRefTs !== idbRefRaw) {
+            try { await idbStore.set(STORAGE_KEY + '_refdate', localRefTs); } catch (e) {}
+          }
+        }
+      } else if (localInv) {
+        // 기존 사용자 데이터 마이그레이션: localStorage → IndexedDB 자동 백업
+        try {
+          await idbStore.set(STORAGE_KEY, localInvRaw || JSON.stringify(localInv));
+          if (localRefTs) await idbStore.set(STORAGE_KEY + '_refdate', localRefTs);
+        } catch (e) {}
+      }
+
+      if (partnersChanged || inventoryChanged) {
+        if (inventoryChanged) updateRefDateBadge(inventoryRefDate);
+        populatePartnerManagers();
+        renderPartnerStatus();
+        refreshAllViews();
+        updateStorageStatusPanel();
+        showToast('IndexedDB 백업에서 데이터를 자동 복원했습니다. ✅', 3500);
+      } else {
+        updateStorageStatusPanel();
+      }
     }
 
     // fromDerived=true: 이미 한 번 거래처와 매핑되어 저장된 재고 행을 재매핑하는 경우
@@ -715,7 +1176,7 @@
     function toggleTheme() {
       const isDark = document.documentElement.classList.toggle('dark');
       document.getElementById('themeIcon').textContent = isDark ? '☀️' : '🌙';
-      localStorage.setItem('hanyu_theme', isDark ? 'dark' : 'light');
+      localWrite('hanyu_theme', isDark ? 'dark' : 'light');
       renderDonut();
     }
 
@@ -1736,21 +2197,54 @@
       return [...out.values()];
     }
 
-    function savePartners(sourceName) {
-      try {
-        localStorage.setItem(PARTNERS_STORAGE_KEY, JSON.stringify(partnersData));
-        partnerMeta = { updatedAt: nowSeoulString(), source: sourceName || '' };
-        localStorage.setItem(PARTNERS_META_KEY, JSON.stringify(partnerMeta));
-      } catch (e) {}
+    // 재고 저장: localStorage + IndexedDB 이중 저장. 각각 성공 여부를 반환한다.
+    async function saveInventory(sourceName) {
+      const refDate = inventoryRefDate || nowSeoulString();
+      inventoryRefDate = refDate;
+      inventoryIsSample = false;
+      const res = await dualWrite([
+        [STORAGE_KEY, JSON.stringify(inventoryData)],
+        [STORAGE_KEY + '_refdate', refDate]
+      ]);
+      storageState.lastSave.inventory = { at: refDate, local: res.local, idb: res.idb, source: sourceName || '' };
+      updateRefDateBadge(refDate);
+      updateStorageStatusPanel();
+      return res;
     }
 
-    function remapInventoryToPartners() {
-      if (!inventoryData.length) return;
+    // 거래처 저장: localStorage + IndexedDB 이중 저장. 각각 성공 여부를 반환한다.
+    async function savePartners(sourceName) {
+      partnerMeta = { updatedAt: nowSeoulString(), source: sourceName || '' };
+      const res = await dualWrite([
+        [PARTNERS_STORAGE_KEY, JSON.stringify(partnersData)],
+        [PARTNERS_META_KEY, JSON.stringify(partnerMeta)]
+      ]);
+      storageState.lastSave.partners = { at: partnerMeta.updatedAt, local: res.local, idb: res.idb, source: sourceName || '' };
+      updateStorageStatusPanel();
+      return res;
+    }
+
+    async function remapInventoryToPartners() {
+      if (!inventoryData.length) return { local: true, idb: true, skipped: true };
       inventoryData = buildMerged(inventoryData, true);
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(inventoryData)); } catch (e) {}
+      if (inventoryIsSample) {
+        // 아직 업로드하지 않은 내장 샘플이면 저장소에 사용자 데이터로 기록하지 않는다.
+        updateStorageStatusPanel();
+        return { local: true, idb: true, skipped: true };
+      }
+      const refDate = inventoryRefDate || nowSeoulString();
+      inventoryRefDate = refDate;
+      const res = await dualWrite([
+        [STORAGE_KEY, JSON.stringify(inventoryData)],
+        [STORAGE_KEY + '_refdate', refDate]
+      ]);
+      storageState.lastSave.inventory = { at: refDate, local: res.local, idb: res.idb, source: '거래처 연동 재매핑' };
+      updateRefDateBadge(refDate);
+      updateStorageStatusPanel();
+      return res;
     }
 
-    function applyPartners(incoming, mode, sourceName) {
+    async function applyPartners(incoming, mode, sourceName) {
       const keyOf = name => String(name || '').replace(/\s+/g, '').toLowerCase();
       let next;
       if (mode === 'merge') {
@@ -1769,22 +2263,29 @@
         });
         next = [...map.values()];
       } else {
+        // 덮어쓰기(기본): 기존 거래처 목록을 새 파일 내용으로 통째로 교체
         next = incoming.map(p => ({ ...p }));
       }
       partnersData = next.map(normalizePartner).filter(p => p.거래처명);
-      savePartners(sourceName);
-      remapInventoryToPartners();
+      const partnerSave = await savePartners(sourceName);
+      const invSave = await remapInventoryToPartners();
       populatePartnerManagers();
       renderPartnerStatus();
       refreshAllViews();
-      return partnersData.length;
+      updateStorageStatusPanel();
+      const save = {
+        local: partnerSave.local && invSave.local,
+        idb: partnerSave.idb && invSave.idb
+      };
+      return { total: partnersData.length, save: save, partnerSave: partnerSave, inventorySave: invSave };
     }
 
     function processPartnerFile(file) {
       const modeEl = document.querySelector('input[name="partnerUploadMode"]:checked');
       const mode = modeEl ? modeEl.value : 'overwrite';
+      requestPersistentStorage(true);
       const reader = new FileReader();
-      reader.onload = ev => {
+      reader.onload = async ev => {
         try {
           const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
           const ws = wb.Sheets[wb.SheetNames[0]];
@@ -1793,9 +2294,17 @@
           const parsed = parsePartnerRows(rows);
           if (!parsed) return showToast('거래처명(또는 보유처·매장명·상호) 컬럼을 찾지 못했습니다.');
           if (!parsed.length) return showToast('반영할 거래처가 없습니다. 거래처명 칸을 확인해 주세요.');
-          const total = applyPartners(parsed, mode, file.name);
-          renderPartnerStatus(`적용 완료: ${file.name} (${mode === 'overwrite' ? '덮어쓰기' : '병합 업데이트'} · ${parsed.length}건 처리 · 총 ${total}곳)`);
-          showToast(`거래처 ${parsed.length}건 반영 완료!`);
+          const result = await applyPartners(parsed, mode, file.name);
+          const saveMsg = describeSaveResult(result.save);
+          const baseStatus = `${saveMsg.level === 'ok' ? '적용 완료' : '반영됨(저장 확인 필요)'}: ${file.name} (${mode === 'overwrite' ? '덮어쓰기' : '병합 업데이트'} · ${parsed.length}건 처리 · 총 ${result.total}곳) · ${saveMsg.status}`;
+          renderPartnerStatus(baseStatus);
+          if (saveMsg.level === 'ok') {
+            showToast(`거래처 ${parsed.length}건 반영 완료! (이중 저장)`);
+          } else if (saveMsg.level === 'warn') {
+            showToast(`거래처 ${parsed.length}건 반영 · ${saveMsg.toast}`, 4500);
+          } else {
+            showToast(saveMsg.toast, 6000);
+          }
         } catch (err) {
           showToast('파일을 읽는 중 오류가 발생했습니다.');
         }
@@ -1821,33 +2330,37 @@
       showToast('거래처 양식(.xlsx)을 내려받았습니다.');
     }
 
-    function resetPartnersOnly() {
-      try {
-        localStorage.removeItem(PARTNERS_STORAGE_KEY);
-        localStorage.removeItem(PARTNERS_META_KEY);
-      } catch (e) {}
+    async function resetPartnersOnly() {
+      const ok = confirm(`업로드한 거래처 데이터를 모두 지우고 내장 기본 거래처 ${SAMPLE_PARTNERS.length}곳으로 되돌릴까요?\n\n이 작업은 되돌릴 수 없으며, 재고 데이터는 유지됩니다.`);
+      if (!ok) return;
+      const removed = await dualRemove([PARTNERS_STORAGE_KEY, PARTNERS_META_KEY]);
       partnerMeta = null;
       partnersData = SAMPLE_PARTNERS.map(p => ({ ...p }));
-      remapInventoryToPartners();
+      await remapInventoryToPartners();
       populatePartnerManagers();
-      renderPartnerStatus(`거래처를 내장 기본 ${SAMPLE_PARTNERS.length}곳으로 복원했습니다.`);
+      const idbOk = removed.idb || !idbStore.supported();
+      const suffix = (removed.local && idbOk) ? '' : ' (일부 저장소 삭제 실패)'; 
+      renderPartnerStatus(`거래처를 내장 기본 ${SAMPLE_PARTNERS.length}곳으로 복원했습니다.${suffix}`);
       refreshAllViews();
-      showToast(`거래처 기본 ${SAMPLE_PARTNERS.length}곳으로 초기화 완료`);
+      updateStorageStatusPanel();
+      showToast(`거래처 기본 ${SAMPLE_PARTNERS.length}곳으로 초기화 완료`, 3000);
     }
 
     function renderPartnerStatus(prefix) {
       const el = document.getElementById('partnerUploadStatusText');
       if (!el) return;
       const base = partnerMeta
-        ? `사용자 업로드 ${partnersData.length}곳 · ${partnerMeta.updatedAt}`
+        ? `사용자 업로드 ${partnersData.length}곳 · ${partnerMeta.updatedAt || '업로드 시각 미상'}${partnerMeta.source ? ' · ' + partnerMeta.source : ''}`
         : `기본 ${SAMPLE_PARTNERS.length}곳`;
       el.textContent = prefix ? `${prefix} · ${base}` : `거래처 현황: ${base}`;
     }
 
     function processExcelFile(file) {
-      const mode = document.querySelector('input[name="uploadMode"]:checked').value;
+      const modeEl = document.querySelector('input[name="uploadMode"]:checked');
+      const mode = modeEl ? modeEl.value : 'overwrite';
+      requestPersistentStorage(true);
       const reader = new FileReader();
-      reader.onload = ev => {
+      reader.onload = async ev => {
         try {
           const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
           // 통합문서에 '거래처' 또는 '매장' 이름이 든 시트가 있으면 자동으로 함께 반영 (병합)
@@ -1858,11 +2371,13 @@
 
           let partnerCount = 0;
           let partnerNote = '';
+          let partnerSave = null;
           if (partnerSheetName) {
             const pRows = XLSX.utils.sheet_to_json(wb.Sheets[partnerSheetName], { defval: '' });
             const parsed = parsePartnerRows(pRows);
             if (parsed && parsed.length) {
-              applyPartners(parsed, 'merge', `${file.name} · ${partnerSheetName}`);
+              const pres = await applyPartners(parsed, 'merge', `${file.name} · ${partnerSheetName}`);
+              partnerSave = pres.save;
               partnerCount = parsed.length;
             } else {
               partnerNote = parsed ? '거래처 시트에 반영할 행 없음' : '거래처 시트에서 거래처명 컬럼을 찾지 못해 건너뜀';
@@ -1871,22 +2386,28 @@
 
           const merged = buildMerged(rows);
           inventoryData = mode === 'overwrite' ? merged : [...inventoryData, ...merged];
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(inventoryData));
-          const nowStr = nowSeoulString();
-          localStorage.setItem(STORAGE_KEY + '_refdate', nowStr);
-          const refBadge = document.getElementById('refDateBadge');
-          if (refBadge) refBadge.textContent = nowStr + ' 기준';
+          inventoryRefDate = nowSeoulString();
+          const invSave = await saveInventory(file.name);
+          const combined = {
+            local: invSave.local && (partnerSave ? partnerSave.local : true),
+            idb: invSave.idb && (partnerSave ? partnerSave.idb : true)
+          };
+          const saveMsg = describeSaveResult(combined);
 
           const modeLabel = mode === 'overwrite' ? '덮어쓰기' : '병합';
           const statusTail = partnerCount ? ` + 거래처 ${partnerCount}곳` : (partnerNote ? ` (${partnerNote})` : '');
-          document.getElementById('uploadStatusText').textContent = `적용 완료: ${file.name} (${modeLabel} · 총 ${inventoryData.length}대${statusTail})`;
+          const baseStatus = `${saveMsg.level === 'ok' ? '적용 완료' : '반영됨(저장 확인 필요)'}: ${file.name} (${modeLabel} · 총 ${inventoryData.length}대${statusTail}) · ${saveMsg.status}`;
+          document.getElementById('uploadStatusText').textContent = baseStatus;
           if (partnerCount) {
             renderPartnerStatus(`거래처 시트(${partnerSheetName}) 자동 반영: ${partnerCount}곳`);
-            showToast(`재고 ${rows.length}건 + 거래처 ${partnerCount}곳 반영!`);
+            if (saveMsg.level === 'ok') showToast(`재고 ${rows.length}건 + 거래처 ${partnerCount}곳 반영 완료! (이중 저장)`);
+            else showToast(`재고 ${rows.length}건 + 거래처 ${partnerCount}곳 반영 · ${saveMsg.toast}`, saveMsg.level === 'warn' ? 4500 : 6000);
           } else {
-            showToast(`${rows.length}건 반영 완료!`);
+            if (saveMsg.level === 'ok') showToast(`${rows.length}건 반영 완료! (이중 저장)`);
+            else showToast(`${rows.length}건 반영 · ${saveMsg.toast}`, saveMsg.level === 'warn' ? 4500 : 6000);
           }
           refreshAllViews();
+          updateStorageStatusPanel();
         } catch (err) {
           showToast('파일을 읽는 중 오류가 발생했습니다.');
         }
@@ -1894,22 +2415,24 @@
       reader.readAsArrayBuffer(file);
     }
 
-    function resetToSample() {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(STORAGE_KEY + '_refdate');
-      localStorage.removeItem(PARTNERS_STORAGE_KEY);
-      localStorage.removeItem(PARTNERS_META_KEY);
-      partnerMeta = null;
-      partnersData = SAMPLE_PARTNERS.map(p => ({ ...p }));
-      const refBadge = document.getElementById('refDateBadge');
-      if (refBadge) refBadge.textContent = '2026-12-22 01:01:37 기준';
+    async function resetToSample() {
+      const ok = confirm(`재고 데이터만 내장 샘플 33건으로 초기화할까요?\n\n업로드해 둔 거래처(연락처·주소) 데이터는 그대로 보존됩니다.`);
+      if (!ok) return;
+      const invRemove = await dualRemove([STORAGE_KEY, STORAGE_KEY + '_refdate']);
       inventoryData = buildMerged(SAMPLE_INVENTORY);
-      document.getElementById('uploadStatusText').textContent = '내장 샘플 33건으로 복원되었습니다.';
+      inventoryIsSample = true;
+      inventoryRefDate = '';
+      updateRefDateBadge('');
+      const idbOk = invRemove.idb || !idbStore.supported();
+      document.getElementById('uploadStatusText').textContent = (invRemove.local && idbOk)
+        ? '내장 샘플 33건으로 복원되었습니다. (업로드한 거래처 데이터는 보존됨)'
+        : '내장 샘플 33건으로 복원되었습니다. (일부 저장소 삭제 실패) — 앱을 다시 열면 예전 재고가 다시 보일 수 있습니다.';
       populatePartnerManagers();
       renderPartnerStatus();
       refreshAllViews();
+      updateStorageStatusPanel();
       appendWelcome();
-      showToast('샘플 33건 복원 완료');
+      showToast('샘플 33건 복원 완료 (거래처 데이터 보존)', 3500);
     }
 
     // =========================================================
@@ -1937,12 +2460,12 @@
     }
 
     let toastTimer;
-    function showToast(msg) {
+    function showToast(msg, duration = 2200) {
       const el = document.getElementById('toast');
       el.textContent = msg;
       el.classList.remove('hidden');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), duration);
     }
 
     function esc(s) { return String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
